@@ -210,14 +210,12 @@ public final class LegacyGamepads implements InputManager.InputDeviceListener, P
     }
 
     @Override
-    public void virtualStick(float x, float y) {
+    public void virtualStick(int stick, float x, float y) {
         int slot = slotOf(VIRTUAL_ID);
-        if (slot < 0) return;
-        float[] a = new float[AXES];
-        if (!joystickDisabled) {
-            a[0] = x;
-            a[1] = y;
-        }
+        if (slot < 0 || axes[slot] == null) return;
+        float[] a = axes[slot].clone();
+        a[2 * stick] = joystickDisabled ? 0f : x;
+        a[2 * stick + 1] = joystickDisabled ? 0f : y;
         axes[slot] = a;
     }
 

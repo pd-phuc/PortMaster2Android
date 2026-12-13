@@ -230,13 +230,14 @@ final class Gamepads implements InputManager.InputDeviceListener, PadInput {
     }
 
     @Override
-    public void virtualStick(float x, float y) {
+    public void virtualStick(int stick, float x, float y) {
         if (!virtualOn) return;
         float vx = joystickDisabled ? 0f : x;
         float vy = joystickDisabled ? 0f : y;
+        int axis = stick == 0 ? 0 : 2;  // X, Y for the left stick; Z, RZ for the right
         renderThread.post(() -> {
-            Runner.nativeGamepadAxis(VIRTUAL_ID, 0, vx);
-            Runner.nativeGamepadAxis(VIRTUAL_ID, 1, vy);
+            Runner.nativeGamepadAxis(VIRTUAL_ID, axis, vx);
+            Runner.nativeGamepadAxis(VIRTUAL_ID, axis + 1, vy);
         });
     }
 

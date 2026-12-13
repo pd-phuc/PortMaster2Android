@@ -30,9 +30,7 @@ import java.io.File;
 import java.io.FileOutputStream;
 import java.io.IOException;
 import java.util.ArrayList;
-import java.util.HashSet;
 import java.util.List;
-import java.util.Set;
 
 /**
  * Draws the on-screen controller over a made-up game scene in its main states and saves each as a PNG (to the folder
@@ -48,15 +46,15 @@ public class TouchControlsScreens {
     private final List<String> events = new ArrayList<>();
     private Activity activity;
 
-    private final VirtualPad.Listener listener = new VirtualPad.Listener() {
+    private final TouchInput.Listener listener = new TouchInput.Listener() {
         @Override
         public void onPadButton(int keyCode, boolean down) {
             events.add(key(keyCode, down));
         }
 
         @Override
-        public void onPadStick(float x, float y) {
-            events.add(String.format(java.util.Locale.ROOT, "stick %.2f %.2f", x, y));
+        public void onPadStick(int stick, float x, float y) {
+            events.add(String.format(java.util.Locale.ROOT, "stick%d %.2f %.2f", stick, x, y));
         }
 
         @Override
@@ -86,8 +84,11 @@ public class TouchControlsScreens {
         activity.getSharedPreferences("pm2a_touch_controls", 0).edit().clear().commit();
     }
 
-    private VirtualPad pad(Set<Integer> useful, int w, int h) {
-        VirtualPad pad = new VirtualPad(activity, listener, useful);
+    private TouchControls pad(int w, int h) {
+        TouchControls pad = new TouchControls(activity, new TouchInput(listener));
+        pad.setGame("0123456789ABCDEF");
+        pad.setPicture(true, PictureFit.SIZE_MAX);
+        pad.onSwitch = listener::onPadShown;
         pad.measure(View.MeasureSpec.makeMeasureSpec(w, View.MeasureSpec.EXACTLY),
                 View.MeasureSpec.makeMeasureSpec(h, View.MeasureSpec.EXACTLY));
         pad.layout(0, 0, w, h);
@@ -120,7 +121,7 @@ public class TouchControlsScreens {
         return f;
     }
 
-    private static File shot(VirtualPad pad, String name) throws IOException {
+    private static File shot(TouchControls pad, String name) throws IOException {
         Bitmap b = Bitmap.createBitmap(pad.getWidth(), pad.getHeight(), Bitmap.Config.ARGB_8888);
         Canvas c = new Canvas(b);
         scene(c, pad.getWidth(), pad.getHeight());
@@ -128,7 +129,7 @@ public class TouchControlsScreens {
         return save(b, name);
     }
 
-    private static void touch(VirtualPad pad, int action, int index, float[][] points) {
+    private static void touch(TouchControls pad, int action, int index, float[][] points) {
         int n = points.length;
         MotionEvent.PointerProperties[] props = new MotionEvent.PointerProperties[n];
         MotionEvent.PointerCoords[] coords = new MotionEvent.PointerCoords[n];
@@ -151,13 +152,13 @@ public class TouchControlsScreens {
 
     @Test
     public void idle() throws IOException {
-        VirtualPad pad = pad(null, W, H);
+        TouchControls pad = pad(W, H);
         assertTrue(shot(pad, "1-idle").length() > 0);
     }
 
     @Test
     public void pressed() throws IOException {
-        VirtualPad pad = pad(null, W, H);
+        TouchControls pad = pad(W, H);
         float[] dpad = pad.centreOf("dpad");
         float[] a = pad.centreOf("a");
         float[] b = pad.centreOf("b");
@@ -173,47 +174,49 @@ public class TouchControlsScreens {
         assertTrue(events.toString(), events.contains(key(KeyEvent.KEYCODE_BUTTON_B, true)));
         // Slide the button finger onto Y: A and B go, Y comes.
         float[] y = pad.centreOf("y");
+        events.clear();
         touch(pad, MotionEvent.ACTION_MOVE, 0, new float[][] {f0, {y[0], y[1]}});
         assertTrue(events.toString(), events.contains(key(KeyEvent.KEYCODE_BUTTON_A, false)));
         assertTrue(events.toString(), events.contains(key(KeyEvent.KEYCODE_BUTTON_Y, true)));
     }
 
     @Test
-    public void stick() throws IOException {
-        activity.getSharedPreferences("pm2a_touch_controls", 0).edit().putBoolean("left_stick", true).commit();
-        VirtualPad pad = pad(null, W, H);
-        float[] s = pad.centreOf("stick");
-        touch(pad, MotionEvent.ACTION_DOWN, 0, new float[][] {{s[0], s[1]}});
-        touch(pad, MotionEvent.ACTION_MOVE, 0, new float[][] {{s[0] + s[2] * 0.7f, s[1] - s[2] * 0.4f}});
-        shot(pad, "3-analog-stick");
-        assertTrue(events.toString(), events.contains("stick 0.70 -0.40"));
+    public void sticks() throws IOException {
+        TouchControls pad = pad(W, H);
+        float[] l = pad.centreOf("stick_l");
+        float[] r = pad.centreOf("stick_r");
+        // Full tilt is at 0.8 radii: these are half and 0.3 of it, then 0.4 each way.
+        float[] f0 = {l[0] + l[2] * 0.4f, l[1] - l[2] * 0.24f};
+        float[] f1 = {r[0] - r[2] * 0.32f, r[1] + r[2] * 0.32f};
+        touch(pad, MotionEvent.ACTION_DOWN, 0, new float[][] {{l[0], l[1]}});
+        touch(pad, MotionEvent.ACTION_MOVE, 0, new float[][] {f0});
+        touch(pad, MotionEvent.ACTION_POINTER_DOWN, 1, new float[][] {f0, {r[0], r[1]}});
+        touch(pad, MotionEvent.ACTION_MOVE, 0, new float[][] {f0, f1});
+        shot(pad, "3-both-sticks");
+        assertTrue(events.toString(), events.contains("stick0 0.50 -0.30"));
+        assertTrue(events.toString(), events.contains("stick1 -0.40 0.40"));
     }
 
     @Test
     public void gameTouchAndHiding() throws IOException {
-        VirtualPad pad = pad(null, W, H);
-        touch(pad, MotionEvent.ACTION_DOWN, 0, new float[][] {{W / 2f, H / 2f}});
+        TouchControls pad = pad(W, H);
+        touch(pad, MotionEvent.ACTION_DOWN, 0, new float[][] {{W / 2f, H * 0.3f}});
         assertTrue(events.toString(), events.contains("touch " + Runner.TOUCH_DOWN));
-        pad.onPhysicalInput();
+        pad.setGamepad(true);
         shot(pad, "4-hidden-after-controller-use");
         assertTrue(events.toString(), events.contains("hidden"));
     }
 
     @Test
-    public void gptkPort() throws IOException {
-        // A port that takes no gamepads and whose .gptk maps A, B and Start only.
-        Set<Integer> useful = new HashSet<>();
-        useful.add(KeyEvent.KEYCODE_BUTTON_A);
-        useful.add(KeyEvent.KEYCODE_BUTTON_B);
-        useful.add(KeyEvent.KEYCODE_BUTTON_START);
-        useful.add(KeyEvent.KEYCODE_DPAD_UP);
-        shot(pad(useful, W, H), "5-port-with-few-buttons");
+    public void tablet() throws IOException {
+        // A tall landscape screen: the controls keep to the bottom band, in thumb reach.
+        shot(pad(2560, 1600), "5-tablet-bottom-band");
     }
 
     @Test
     public void editing() throws IOException {
-        VirtualPad pad = pad(null, W, H);
-        pad.setEditing(true);
+        TouchControls pad = pad(W, H);
+        pad.startEditLayout();
         float[] a = pad.centreOf("a");
         touch(pad, MotionEvent.ACTION_DOWN, 0, new float[][] {{a[0], a[1]}});
         touch(pad, MotionEvent.ACTION_MOVE, 0, new float[][] {{a[0] - 300, a[1] - 150}});
@@ -226,12 +229,12 @@ public class TouchControlsScreens {
         // 16:9 at 1920x1080, as on a handheld such as the AYN Thor's main screen, controls made smaller and fainter.
         activity.getSharedPreferences("pm2a_touch_controls", 0).edit().putFloat("scale", 0.8f)
                 .putFloat("opacity", 0.4f).commit();
-        shot(pad(null, 1920, 1080), "7-handheld-small-faint");
+        shot(pad(1920, 1080), "7-handheld-small-faint");
     }
 
     @Test
     public void menu() throws IOException {
-        VirtualPad pad = pad(null, W, H);
+        TouchControls pad = pad(W, H);
         PadMenu.show(activity, pad, new PadMenu.Host() {
             @Override
             public void onMenuClosed() {}
