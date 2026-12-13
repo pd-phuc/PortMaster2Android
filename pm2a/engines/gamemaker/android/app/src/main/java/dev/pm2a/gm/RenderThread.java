@@ -29,9 +29,15 @@ final class RenderThread extends Thread {
     private final String saveDir;
     private final String packageName;
     private final double osType;
+    private final boolean disableDepth;
+    private final boolean disableExtensions;
 
     private final Object lock = new Object();
-    private final ArrayDeque<float[]> events = new ArrayDeque<>();
+    // Input for the runner, delivered on this thread before the next frame.
+    private final ArrayDeque<Runnable> input = new ArrayDeque<>();
+    // Pause and resume, delivered even while there is no surface to draw on.
+    private final ArrayDeque<Runnable> lifecycle = new ArrayDeque<>();
+    private Runnable onStarted;
     private Surface pendingSurface;
     private boolean surfaceChanged;
     private int width;
@@ -44,13 +50,16 @@ final class RenderThread extends Thread {
     private EGLContext context = EGL14.EGL_NO_CONTEXT;
     private EGLSurface surface = EGL14.EGL_NO_SURFACE;
 
-    RenderThread(Activity activity, String apkPath, String saveDir, String packageName, double osType) {
+    RenderThread(Activity activity, String apkPath, String saveDir, String packageName, double osType,
+            boolean disableDepth, boolean disableExtensions) {
         super("pm2a-runner");
         this.activity = activity;
         this.apkPath = apkPath;
         this.saveDir = saveDir;
         this.packageName = packageName;
         this.osType = osType;
+        this.disableDepth = disableDepth;
+        this.disableExtensions = disableExtensions;
     }
 
     void setSurface(Surface s, int w, int h) {
@@ -66,9 +75,15 @@ final class RenderThread extends Thread {
     void setPaused(boolean p) {
         synchronized (lock) {
             paused = p;
-            events.add(new float[] {p ? 2 : 3});
+            lifecycle.add(p ? Runner::nativePause : Runner::nativeResume);
+            if (p) input.clear();
             lock.notifyAll();
         }
+    }
+
+    /** Run once, on this thread, right after the runner has started (e.g. to announce the connected gamepads). */
+    void setOnStarted(Runnable r) {
+        onStarted = r;
     }
 
     void quit() {
@@ -78,16 +93,19 @@ final class RenderThread extends Thread {
         }
     }
 
-    void postKey(int type, int keyCode, int keyChar, int source) {
+    /** Queue a call into the runner for the next frame. Dropped while paused. */
+    void post(Runnable r) {
         synchronized (lock) {
-            events.add(new float[] {0, type, keyCode, keyChar, source});
+            if (!paused) input.add(r);
         }
     }
 
+    void postKey(int type, int keyCode, int keyChar, int source) {
+        post(() -> Runner.nativeKey(type, keyCode, keyChar, source));
+    }
+
     void postTouch(int type, int index, float x, float y) {
-        synchronized (lock) {
-            events.add(new float[] {1, type, index, x, y});
-        }
+        post(() -> Runner.nativeTouch(type, index, x, y));
     }
 
     @Override
@@ -100,7 +118,7 @@ final class RenderThread extends Thread {
                 int h;
                 synchronized (lock) {
                     while (!quit && (paused || (surface == EGL14.EGL_NO_SURFACE && !surfaceChanged))) {
-                        drainLifecycleOnly();
+                        if (started) drain(lifecycle);
                         lock.wait();
                     }
                     if (quit) break;
@@ -117,10 +135,15 @@ final class RenderThread extends Thread {
                         Log.e(TAG, "could not load the runner (libyoyo.so); see the lines above");
                         break;
                     }
+                    Runner.nativeApplyOptions(disableDepth, disableExtensions);
                     Runner.nativeStartup(apkPath, saveDir, packageName, SLEEP_MARGIN_MS);
                     started = true;
+                    if (onStarted != null) onStarted.run();
                 }
-                deliverEvents();
+                synchronized (lock) {
+                    drain(lifecycle);
+                }
+                deliverInput();
                 float refresh = activity.getWindowManager().getDefaultDisplay().getRefreshRate();
                 int result = Runner.nativeProcess(w, h, refresh);
                 if (Runner.nativeCanFlip()) EGL14.eglSwapBuffers(display, surface);
@@ -135,29 +158,18 @@ final class RenderThread extends Thread {
         activity.runOnUiThread(activity::finish);
     }
 
-    // Called with the lock held while waiting: pause/resume still reach the runner.
-    private void drainLifecycleOnly() {
-        for (float[] e : events) {
-            if (e[0] == 2) Runner.nativePause();
-            else if (e[0] == 3) Runner.nativeResume();
-        }
-        events.removeIf(e -> e[0] >= 2);
+    // Called with the lock held.
+    private static void drain(ArrayDeque<Runnable> queue) {
+        for (Runnable r; (r = queue.poll()) != null; ) r.run();
     }
 
-    private void deliverEvents() {
-        float[][] batch;
+    private void deliverInput() {
+        Runnable[] batch;
         synchronized (lock) {
-            batch = events.toArray(new float[0][]);
-            events.clear();
+            batch = input.toArray(new Runnable[0]);
+            input.clear();
         }
-        for (float[] e : batch) {
-            switch ((int) e[0]) {
-                case 0: Runner.nativeKey((int) e[1], (int) e[2], (int) e[3], (int) e[4]); break;
-                case 1: Runner.nativeTouch((int) e[1], (int) e[2], e[3], e[4]); break;
-                case 2: Runner.nativePause(); break;
-                default: Runner.nativeResume(); break;
-            }
-        }
+        for (Runnable r : batch) r.run();
     }
 
     private void initEgl() {

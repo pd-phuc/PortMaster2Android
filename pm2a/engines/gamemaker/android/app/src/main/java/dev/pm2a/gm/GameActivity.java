@@ -2,6 +2,7 @@
 package dev.pm2a.gm;
 
 import android.app.Activity;
+import android.hardware.input.InputManager;
 import android.os.Build;
 import android.os.Bundle;
 import android.view.InputDevice;
@@ -22,6 +23,7 @@ public final class GameActivity extends Activity implements SurfaceHolder.Callba
 
     private RenderThread renderThread;
     private Controls controls;
+    private Gamepads gamepads;  // null until the runner started, and when the port or its runner takes no pads
     // Stick direction currently held, per axis: -1, 0 or 1.
     private int stickX;
     private int stickY;
@@ -47,7 +49,21 @@ public final class GameActivity extends Activity implements SurfaceHolder.Callba
         String saveDir = getFilesDir().getAbsolutePath() + "/saves/";
         new java.io.File(saveDir).mkdirs();
         renderThread = new RenderThread(this, getApplicationInfo().sourceDir, saveDir, getPackageName(),
-                PortConfig.osType(getAssets()));
+                PortConfig.osType(getAssets()), PortConfig.gmloaderFlag(getAssets(), "disable_depth", false),
+                PortConfig.gmloaderFlag(getAssets(), "disable_extensions", false));
+        // As gmloader: disable_controller keeps pads away from the game (the .gptk keys still work).
+        if (!PortConfig.gmloaderFlag(getAssets(), "disable_controller", false)) {
+            Gamepads pads = new Gamepads((InputManager) getSystemService(INPUT_SERVICE), renderThread,
+                    PortConfig.gmloaderFlag(getAssets(), "disable_joystick", false));
+            renderThread.setOnStarted(() -> {
+                if (Runner.nativeHasGamepads()) {
+                    runOnUiThread(() -> {
+                        gamepads = pads;
+                        pads.start();
+                    });
+                }
+            });
+        }
         renderThread.start();
     }
 
@@ -87,6 +103,7 @@ public final class GameActivity extends Activity implements SurfaceHolder.Callba
 
     @Override
     protected void onDestroy() {
+        if (gamepads != null) gamepads.stop();
         renderThread.quit();
         super.onDestroy();
         if (isFinishing()) {
@@ -122,6 +139,15 @@ public final class GameActivity extends Activity implements SurfaceHolder.Callba
         int action = event.getAction();
         if (action != KeyEvent.ACTION_DOWN && action != KeyEvent.ACTION_UP) return true;
         if (action == KeyEvent.ACTION_DOWN && event.getRepeatCount() > 0) return true;
+        if (gamepads != null && gamepads.onKey(event)) {
+            // The pad gets the button; a key the .gptk names for it is pressed too, as gptokeyb would.
+            int key = controls.mapped(code);
+            if (key != KeyEvent.KEYCODE_UNKNOWN) {
+                renderThread.postKey(action == KeyEvent.ACTION_DOWN ? Runner.KEY_DOWN : Runner.KEY_UP, key,
+                        unicodeFor(key), InputDevice.SOURCE_KEYBOARD);
+            }
+            return true;
+        }
         int mapped = controls.map(code);
         if (mapped == KeyEvent.KEYCODE_UNKNOWN) return true;
         int type = action == KeyEvent.ACTION_DOWN ? Runner.KEY_DOWN : Runner.KEY_UP;
@@ -139,6 +165,7 @@ public final class GameActivity extends Activity implements SurfaceHolder.Callba
                 || event.getAction() != MotionEvent.ACTION_MOVE) {
             return super.onGenericMotionEvent(event);
         }
+        if (gamepads != null && gamepads.onMotion(event) && !controls.hasAnalogKeys()) return true;
         // The left stick drives the port's left_analog_* keys; the hat (a d-pad reported as axes) its d-pad keys.
         int x = direction(event.getAxisValue(MotionEvent.AXIS_X));
         int y = direction(event.getAxisValue(MotionEvent.AXIS_Y));

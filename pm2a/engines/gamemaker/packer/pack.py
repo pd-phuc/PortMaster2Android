@@ -42,13 +42,13 @@ SYSTEM_LIBS = {
     "libmediandk.so", "libaaudio.so", "libnativewindow.so", "libcamera2ndk.so", "libbinder_ndk.so", "libsync.so",
     "libstdc++.so", "libicu.so", "libamidi.so",
 }
-# gmloader.json settings and the value at which the app shell already behaves the same way. Any other value is
-# reported: the shell does not apply it yet.
-GMLOADER_DEFAULTS = {
-    "save_dir": None, "apk_path": None, "show_cursor": False, "disable_controller": None, "disable_depth": False,
-    "disable_extensions": False, "disable_joystick": None, "disable_rumble": None, "rumble_scale": None,
-    "disable_texhack": None, "force_platform": None,
-}
+# gmloader.json settings. The app shell applies these (assets/pm2a/port.json carries them to it):
+GMLOADER_APPLIED = {"save_dir", "apk_path", "force_platform", "disable_controller", "disable_joystick", "disable_depth",
+                    "disable_extensions"}
+# These only matter to gmloader on Linux: a mouse cursor over the game, and its PNG texture loader.
+GMLOADER_LINUX_ONLY = {"show_cursor", "disable_texhack"}
+# Rumble is not done yet in the app shell.
+GMLOADER_NOT_YET = {"disable_rumble", "rumble_scale"}
 # gmloader.json force_platform -> os_type, as gmloader-next's libyoyo.h has them. The app shell forces it (os_type.cpp).
 OS_TYPES = {
     "os_unknown": -1, "os_windows": 0, "os_macosx": 1, "os_ios": 3, "os_android": 4, "os_linux": 6, "os_psvita": 12,
@@ -118,8 +118,10 @@ def plan_port(port, game_dir):
         raise PackError(f"{game_dir}/gmloader.json: apk_path {config.get('apk_path')!r} is not a file here")
 
     for key, value in sorted(config.items()):
-        if key in GMLOADER_DEFAULTS and GMLOADER_DEFAULTS[key] is not None and value != GMLOADER_DEFAULTS[key]:
-            plan.notes.append(f"gmloader.json sets {key} = {value!r}; the app shell does not apply this yet")
+        if key in GMLOADER_NOT_YET and value not in (True, 0, 0.0):
+            plan.notes.append(f"gmloader.json sets {key} = {value!r}; the app shell has no rumble yet")
+        elif key not in GMLOADER_APPLIED | GMLOADER_LINUX_ONLY | GMLOADER_NOT_YET:
+            plan.notes.append(f"gmloader.json sets {key} = {value!r}, which the packer does not know")
 
     with zipfile.ZipFile(archive) as z:
         for info in z.infolist():

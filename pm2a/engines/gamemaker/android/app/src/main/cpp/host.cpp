@@ -8,10 +8,12 @@
 
 #include <android/log.h>
 #include <dlfcn.h>
+#include <stdint.h>
 #include <stdio.h>
 #include <jni.h>
 
 #include "jni_shim.h"
+#include "code_patch.h"
 #include "os_type.h"
 
 #define LOG_TAG "pm2a-gm"
@@ -33,6 +35,27 @@ using CreateVersionDSMapFn = jint (*)(JNIEnv *, jclass, jint sdk_int, jstring re
                                       jstring board, jstring version, jstring region, jstring version_name,
                                       jboolean physical_keyboard);
 using JniOnLoadFn = jint (*)(JavaVM *, void *);
+// Gamepads (GameMaker 2.3 and newer). Argument lists read from 6 Feet Under's runner: each export forwards to
+// AndroidGamepad*(...) with the same values (onGPDeviceAdded reorders them for AndroidGamepadConnected).
+using GPDeviceAddedFn = void (*)(JNIEnv *, jclass, jint device_id, jstring name, jstring descriptor, jint vendor_id,
+                                 jint product_id, jint axis_count, jint hat_count, jint button_mask);
+using GPDeviceRemovedFn = void (*)(JNIEnv *, jclass, jint device_id);
+using GPKeyFn = void (*)(JNIEnv *, jclass, jint device_id, jint key_code);
+using GPAxisFn = void (*)(JNIEnv *, jclass, jint device_id, jint axis, jfloat value);
+using GPHatFn = void (*)(JNIEnv *, jclass, jint device_id, jint hat, jfloat x, jfloat y);
+using GamepadChangeFn = void (*)(JNIEnv *, jclass);
+// A GML built-in: void F_<name>(RValue &result, CInstance *self, CInstance *other, int argc, RValue *args).
+struct RValue {
+    union {
+        double real;
+        int64_t i64;
+        void *ptr;
+    } value;
+    int32_t flags;
+    int32_t kind;
+};
+constexpr int32_t kValueBool = 13;  // gmloader-next libyoyo.h: VALUE_BOOL
+using GmlFunctionFn = void (*)(RValue *result, void *self, void *other, int argc, RValue *args);
 
 JavaVM *g_vm = nullptr;
 jclass g_runner_class = nullptr;  // com.yoyogames.runner.RunnerJNILib, global ref
@@ -46,6 +69,13 @@ TouchEventFn g_touch_event = nullptr;
 PauseResumeFn g_pause = nullptr;
 PauseResumeFn g_resume = nullptr;
 CreateVersionDSMapFn g_create_version_ds_map = nullptr;
+GPDeviceAddedFn g_gp_added = nullptr;
+GPDeviceRemovedFn g_gp_removed = nullptr;
+GPKeyFn g_gp_key_down = nullptr;
+GPKeyFn g_gp_key_up = nullptr;
+GPAxisFn g_gp_axis = nullptr;
+GPHatFn g_gp_hat = nullptr;
+GamepadChangeFn g_gamepad_change = nullptr;
 
 template <typename T>
 void resolve(T &fn, const char *name, bool required) {
@@ -96,6 +126,13 @@ JNIEXPORT jboolean JNICALL Java_dev_pm2a_gm_Runner_nativeLoad(JNIEnv *env, jclas
     resolve(g_pause, "Pause", false);
     resolve(g_resume, "Resume", false);
     resolve(g_create_version_ds_map, "CreateVersionDSMap", false);
+    resolve(g_gp_added, "onGPDeviceAdded", false);
+    resolve(g_gp_removed, "onGPDeviceRemoved", false);
+    resolve(g_gp_key_down, "onGPKeyDown", false);
+    resolve(g_gp_key_up, "onGPKeyUp", false);
+    resolve(g_gp_axis, "onGPNativeAxis", false);
+    resolve(g_gp_hat, "onGPNativeHat", false);
+    resolve(g_gamepad_change, "onGamepadChange", false);
     if (!g_startup || !g_process) return JNI_FALSE;
     if (os_type >= -1.0) pm2a::force_os_type(g_yoyo, os_type);
 
@@ -145,6 +182,69 @@ JNIEXPORT jint JNICALL Java_dev_pm2a_gm_Runner_nativeCreateVersionDSMap(
     if (!g_create_version_ds_map) return -1;
     return g_create_version_ds_map(enter(env), g_runner_class, sdk_int, release, model, device, manufacturer, cpu_abi,
                                    cpu_abi2, bootloader, board, version, region, version_name, physical_keyboard);
+}
+
+JNIEXPORT void JNICALL Java_dev_pm2a_gm_Runner_nativeApplyOptions(JNIEnv *, jclass, jboolean disable_depth,
+                                                                 jboolean disable_extensions) {
+    if (disable_depth) {
+        // As gmloader: surface_depth_disable(true) before the game starts.
+        auto fn = (GmlFunctionFn)dlsym(g_yoyo, "_Z21F_SurfaceDepthDisableR6RValueP9CInstanceS2_iPS_");
+        if (fn) {
+            RValue result = {};
+            RValue arg = {};
+            arg.value.real = 1.0;
+            arg.kind = kValueBool;
+            fn(&result, nullptr, nullptr, 1, &arg);
+            LOGI("disable_depth: surface depth disabled");
+        } else {
+            LOGE("disable_depth: runner has no F_SurfaceDepthDisable");
+        }
+    }
+    if (disable_extensions) {
+        // As gmloader: Extension_Load returns at once, so no extension is loaded.
+        void *fn = dlsym(g_yoyo, "_Z14Extension_LoadPhjS_");
+        static const uint32_t kRet = 0xD65F03C0;
+        if (fn && pm2a::write_code(fn, &kRet, 1))
+            LOGI("disable_extensions: Extension_Load stubbed");
+        else
+            LOGE("disable_extensions: could not stub Extension_Load");
+    }
+}
+
+JNIEXPORT jboolean JNICALL Java_dev_pm2a_gm_Runner_nativeHasGamepads(JNIEnv *, jclass) {
+    return g_gp_added && g_gp_removed && g_gp_key_down && g_gp_key_up && g_gp_axis ? JNI_TRUE : JNI_FALSE;
+}
+
+JNIEXPORT void JNICALL Java_dev_pm2a_gm_Runner_nativeGamepadAdded(JNIEnv *env, jclass, jint device_id, jstring name,
+                                                                 jstring descriptor, jint vendor_id, jint product_id,
+                                                                 jint axis_count, jint hat_count, jint button_mask) {
+    if (g_gp_added)
+        g_gp_added(enter(env), g_runner_class, device_id, name, descriptor, vendor_id, product_id, axis_count,
+                   hat_count, button_mask);
+}
+
+JNIEXPORT void JNICALL Java_dev_pm2a_gm_Runner_nativeGamepadRemoved(JNIEnv *env, jclass, jint device_id) {
+    if (g_gp_removed) g_gp_removed(enter(env), g_runner_class, device_id);
+}
+
+JNIEXPORT void JNICALL Java_dev_pm2a_gm_Runner_nativeGamepadsChanged(JNIEnv *env, jclass) {
+    if (g_gamepad_change) g_gamepad_change(enter(env), g_runner_class);
+}
+
+JNIEXPORT void JNICALL Java_dev_pm2a_gm_Runner_nativeGamepadButton(JNIEnv *env, jclass, jint device_id, jint key_code,
+                                                                  jboolean down) {
+    GPKeyFn fn = down ? g_gp_key_down : g_gp_key_up;
+    if (fn) fn(enter(env), g_runner_class, device_id, key_code);
+}
+
+JNIEXPORT void JNICALL Java_dev_pm2a_gm_Runner_nativeGamepadAxis(JNIEnv *env, jclass, jint device_id, jint axis,
+                                                                jfloat value) {
+    if (g_gp_axis) g_gp_axis(enter(env), g_runner_class, device_id, axis, value);
+}
+
+JNIEXPORT void JNICALL Java_dev_pm2a_gm_Runner_nativeGamepadHat(JNIEnv *env, jclass, jint device_id, jint hat, jfloat x,
+                                                               jfloat y) {
+    if (g_gp_hat) g_gp_hat(enter(env), g_runner_class, device_id, hat, x, y);
 }
 
 }  // extern "C"

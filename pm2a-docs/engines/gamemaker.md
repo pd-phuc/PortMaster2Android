@@ -41,6 +41,17 @@ Android the system linker loads it as it is.
 - **Input.** The `.gptk` map turns the device's buttons into the keys the port expects; the left stick and the d-pad hat
   press the `left_analog_*` keys (or the d-pad's). A button the map leaves out reaches the runner as itself. Touch goes to
   `TouchEvent`.
+- **Gamepads** (`Gamepads.java`), for runners that take them natively (GameMaker 2.3 and newer export
+  `onGPDeviceAdded`, `onGPKeyDown`/`Up`, `onGPNativeAxis`, `onGPNativeHat`, `onGPDeviceRemoved`, `onGamepadChange`) and
+  ports whose `gmloader.json` does not say `disable_controller`. The runner builds an SDL-style GUID from vendor,
+  product, button mask and axis count and looks the pad up in its SDL mapping database, so a pad is reported the way
+  SDL's Android backend reports it: joystick axes in axis-id order without the hat, one hat when the device has
+  `AXIS_HAT_X`, SDL's button mask; buttons carry the Android key code. Argument lists read from the disassembly of
+  6 Feet Under's runner. A button the `.gptk` names a key for also presses that key, as gptokeyb would. Older runners
+  (Super Crate Box's) have none of these exports: their pads work through the `.gptk` keys only.
+- **gmloader.json options**: `disable_controller`, `disable_joystick` (axes read as 0), `disable_depth` (calls
+  `surface_depth_disable(true)` before the game starts) and `disable_extensions` (`Extension_Load` returns at once)
+  behave as in gmloader. `show_cursor` and `disable_texhack` concern gmloader on Linux only.
 - **Files.** Saves go to the app's own files folder (`files/saves/`). The game's files are stored uncompressed in the APK
   (the packer lists their extensions in `pm2a.properties`), since the runner reads them straight out of the APK.
 
@@ -67,15 +78,15 @@ These are marked in the code too. Each needs a device run before anything is cal
 - The runner reading `assets/game.droid` from the APK path it is given, with the files stored uncompressed.
 - Rewriting the platform getters: `mprotect` on the runner's code pages may be refused by SELinux on some Android
   versions; the shell then logs `os_type: could not make ... writable` and keeps `os_android`.
+- The gamepad argument lists and the button mask: read from one runner's disassembly, not yet seen working.
 - Replacing the JNIEnv function table: ART may restore its own table (CheckJNI toggles); the shim then stops answering
   missing callbacks on that thread.
 
 ## Not done yet
 
-- Gamepads as gamepads: newer runners take them through `onGPKeyDown` / `onGPNativeAxis` / `onGamepadChange`; for now
-  ports that read a gamepad (`disable_controller: false` without a `.gptk`) get the buttons as keys.
-- The rest of `gmloader.json`: `disable_depth`, `disable_extensions`, `disable_texhack`, `rumble_*` (the packer lists the
-  ones a port sets).
+- Gamepads on older runners (before 2.3), which pull axes through `RunnerJNILib.GamepadAxesValues` and take
+  `registerGamepadConnected`.
+- Rumble (`disable_rumble`, `rumble_scale`).
 - gmloader's other runner patches (extensions, FMOD, video, Lua, Steam/GameFrame stubs).
 - Running a port's patch step (UndertaleModTool scripts, audio conversion, xdelta) inside the packer.
 - Signing with a release key; the debug key is used.
