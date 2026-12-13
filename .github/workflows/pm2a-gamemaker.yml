@@ -60,7 +60,8 @@ jobs:
         run: gradle -p pm2a/engines/gamemaker/android assembleDebug --stacktrace --no-daemon
       - name: Touch-control screenshots
         run: |
-          gradle -p pm2a/engines/gamemaker/android testDebugUnitTest --stacktrace --no-daemon
+          gradle -p pm2a/engines/gamemaker/android testDebugUnitTest --stacktrace --no-daemon || {
+            ls -l pm2a/engines/gamemaker/android/app/build/robolectric-jars; exit 1; }
           ls -l pm2a/engines/gamemaker/android/app/build/touch-controls
           # Also in the log, base64, for readers that cannot fetch artifacts.
           for f in pm2a/engines/gamemaker/android/app/build/touch-controls/*.png; do
