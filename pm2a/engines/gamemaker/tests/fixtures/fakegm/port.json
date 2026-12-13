@@ -1,0 +1,6 @@
+{
+  "version": 4,
+  "name": "fakegm.zip",
+  "items": ["Fake GM.sh", "fakegm"],
+  "attr": {"title": "Fake GM", "rtr": true, "runtime": []}
+}
