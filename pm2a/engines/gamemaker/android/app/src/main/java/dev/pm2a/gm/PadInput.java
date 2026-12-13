@@ -16,4 +16,13 @@ interface PadInput {
 
     /** Stick, trigger or hat movement of a pad this follows: true if it was taken. UI thread. */
     boolean onMotion(MotionEvent event);
+
+    /** The on-screen controller (VirtualPad) came or went, as one more pad. UI thread. */
+    void virtualConnected(boolean connected);
+
+    /** A button of the on-screen controller: an Android key code (KEYCODE_BUTTON_*, KEYCODE_DPAD_*). UI thread. */
+    void virtualButton(int keyCode, boolean down);
+
+    /** The on-screen controller's stick, x and y in -1..1. UI thread. */
+    void virtualStick(float x, float y);
 }

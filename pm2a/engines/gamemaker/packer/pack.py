@@ -195,7 +195,8 @@ def write_project(port, plan, out):
     if out.exists() and any(out.iterdir()):
         raise PackError(f"{out} is not empty; give a new folder (or delete it first)")
     shutil.copytree(SHELL_DIR, out, ignore=shutil.ignore_patterns("build", ".gradle", ".cxx", "local.properties",
-                                                                  "pm2a.properties", "jniLibs"), dirs_exist_ok=True)
+                                                                  "pm2a.properties", "jniLibs", "test"),
+                    dirs_exist_ok=True)
     libs = out / "app/src/main/jniLibs" / ABI
     libs.mkdir(parents=True)
     for name, data in sorted(plan.libs.items()):

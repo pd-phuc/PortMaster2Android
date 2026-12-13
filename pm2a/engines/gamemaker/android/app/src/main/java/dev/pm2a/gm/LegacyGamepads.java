@@ -108,18 +108,25 @@ public final class LegacyGamepads implements InputManager.InputDeviceListener, P
     public void onInputDeviceAdded(int deviceId) {
         InputDevice device = InputDevice.getDevice(deviceId);
         if (!Gamepads.isGamepad(device) || slotOf(deviceId) >= 0) return;
+        // A real pad goes before the on-screen one, so pad 0 is the real pad once there is one.
+        int virtual = slotOf(VIRTUAL_ID);
+        if (virtual >= 0) virtualConnected(false);
         int slot = slotOf(-1);
         if (slot < 0) return;
         deviceIds[slot] = deviceId;
         names[slot] = device.getName();
         axes[slot] = new float[AXES];
         buttons[slot] = new float[BUTTONS];
+        if (virtual >= 0) virtualConnected(true);
     }
 
     @Override
     public void onInputDeviceRemoved(int deviceId) {
         int slot = slotOf(deviceId);
-        if (slot < 0) return;
+        if (slot >= 0) freeSlot(slot);
+    }
+
+    private static void freeSlot(int slot) {
         deviceIds[slot] = -1;
         buttons[slot] = null;
         axes[slot] = null;
@@ -168,6 +175,47 @@ public final class LegacyGamepads implements InputManager.InputDeviceListener, P
         m[15] = hatX > 0.5f;
         publishButtons(slot);
         return true;
+    }
+
+    // --- the on-screen controller, as one more pad ---
+
+    private static final int VIRTUAL_ID = Gamepads.VIRTUAL_ID;
+
+    @Override
+    public void virtualConnected(boolean connected) {
+        int slot = slotOf(VIRTUAL_ID);
+        if (connected == (slot >= 0)) return;
+        if (!connected) {
+            freeSlot(slot);
+            return;
+        }
+        slot = slotOf(-1);
+        if (slot < 0) return;
+        deviceIds[slot] = VIRTUAL_ID;
+        names[slot] = "Touch controls";
+        axes[slot] = new float[AXES];
+        buttons[slot] = new float[BUTTONS];
+    }
+
+    @Override
+    public void virtualButton(int keyCode, boolean down) {
+        int slot = slotOf(VIRTUAL_ID);
+        int button = buttonOf(keyCode);
+        if (slot < 0 || button < 0) return;
+        keyHeld[slot][button] = down;
+        publishButtons(slot);
+    }
+
+    @Override
+    public void virtualStick(float x, float y) {
+        int slot = slotOf(VIRTUAL_ID);
+        if (slot < 0) return;
+        float[] a = new float[AXES];
+        if (!joystickDisabled) {
+            a[0] = x;
+            a[1] = y;
+        }
+        axes[slot] = a;
     }
 
     private static int buttonOf(int keyCode) {

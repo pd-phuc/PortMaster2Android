@@ -42,6 +42,17 @@ final class Gamepads implements InputManager.InputDeviceListener, PadInput {
     private final boolean joystickDisabled;
     private final SparseArray<Pad> pads = new SparseArray<>();  // touched on the UI thread only
 
+    // The on-screen controller, reported as an Xbox 360 pad (vendor 045e, product 028e) the way Android and SDL see
+    // one: axes X, Y, Z, RZ, LTRIGGER, RTRIGGER, one hat for the d-pad, and its button mask, so the runner's SDL
+    // mapping database knows it. GUESS: that the runner finds the mapping from these values, and that a device id
+    // no real device has (Android numbers devices from 1 upward) is fine to it.
+    static final int VIRTUAL_ID = 0x7000;
+    private static final int VIRTUAL_AXES = 6;
+    private static final int VIRTUAL_MASK = 1 | 1 << 1 | 1 << 2 | 1 << 3 | 1 << 4 | 1 << 6 | 1 << 7 | 1 << 8 | 1 << 9
+            | 1 << 10;
+    private boolean virtualOn;
+    private int virtualHat;  // bit 0 up, 1 down, 2 left, 3 right
+
     Gamepads(InputManager inputManager, RenderThread renderThread, boolean joystickDisabled) {
         this.inputManager = inputManager;
         this.renderThread = renderThread;
@@ -85,6 +96,9 @@ final class Gamepads implements InputManager.InputDeviceListener, PadInput {
         Collections.sort(ranges, (a, b) -> Integer.compare(sortKey(a.getAxis()), sortKey(b.getAxis())));
         int[] axes = new int[ranges.size()];
         for (int i = 0; i < axes.length; i++) axes[i] = ranges.get(i).getAxis();
+        // A real pad goes before the on-screen one, so pad 0 is the real pad once there is one.
+        boolean virtual = virtualOn;
+        if (virtual) virtualConnected(false);
         Pad pad = new Pad(deviceId, axes, hasHat);
         pads.put(deviceId, pad);
         String name = device.getName();
@@ -99,6 +113,7 @@ final class Gamepads implements InputManager.InputDeviceListener, PadInput {
             Runner.nativeGamepadAdded(deviceId, name, descriptor, vendor, product, axes.length, nhats, buttonMask);
             Runner.nativeGamepadsChanged();
         });
+        if (virtual) virtualConnected(true);
     }
 
     @Override
@@ -145,6 +160,64 @@ final class Gamepads implements InputManager.InputDeviceListener, PadInput {
             if (pad.hasHat) Runner.nativeGamepadHat(pad.id, 0, hatX, hatY);
         });
         return true;
+    }
+
+    @Override
+    public void virtualConnected(boolean connected) {
+        if (connected == virtualOn) return;
+        virtualOn = connected;
+        virtualHat = 0;
+        renderThread.post(() -> {
+            if (connected) {
+                Runner.nativeGamepadAdded(VIRTUAL_ID, "Xbox 360 Controller", "pm2a-touch-controls", 0x045e, 0x028e,
+                        VIRTUAL_AXES, 1, VIRTUAL_MASK);
+            } else {
+                Runner.nativeGamepadRemoved(VIRTUAL_ID);
+            }
+            Runner.nativeGamepadsChanged();
+        });
+    }
+
+    @Override
+    public void virtualButton(int keyCode, boolean down) {
+        if (!virtualOn) return;
+        int bit = dpadBit(keyCode);
+        if (bit != 0) {
+            virtualHat = down ? virtualHat | bit : virtualHat & ~bit;
+            float hx = (virtualHat & 8) != 0 ? 1f : (virtualHat & 4) != 0 ? -1f : 0f;
+            float hy = (virtualHat & 2) != 0 ? 1f : (virtualHat & 1) != 0 ? -1f : 0f;
+            renderThread.post(() -> Runner.nativeGamepadHat(VIRTUAL_ID, 0, hx, hy));
+            return;
+        }
+        if (keyCode == KeyEvent.KEYCODE_BUTTON_L2 || keyCode == KeyEvent.KEYCODE_BUTTON_R2) {
+            // Triggers are axes on this pad.
+            int axis = keyCode == KeyEvent.KEYCODE_BUTTON_L2 ? 4 : 5;
+            float value = down ? 1f : 0f;
+            renderThread.post(() -> Runner.nativeGamepadAxis(VIRTUAL_ID, axis, value));
+            return;
+        }
+        renderThread.post(() -> Runner.nativeGamepadButton(VIRTUAL_ID, keyCode, down));
+    }
+
+    @Override
+    public void virtualStick(float x, float y) {
+        if (!virtualOn) return;
+        float vx = joystickDisabled ? 0f : x;
+        float vy = joystickDisabled ? 0f : y;
+        renderThread.post(() -> {
+            Runner.nativeGamepadAxis(VIRTUAL_ID, 0, vx);
+            Runner.nativeGamepadAxis(VIRTUAL_ID, 1, vy);
+        });
+    }
+
+    private static int dpadBit(int code) {
+        switch (code) {
+            case KeyEvent.KEYCODE_DPAD_UP: return 1;
+            case KeyEvent.KEYCODE_DPAD_DOWN: return 2;
+            case KeyEvent.KEYCODE_DPAD_LEFT: return 4;
+            case KeyEvent.KEYCODE_DPAD_RIGHT: return 8;
+            default: return 0;
+        }
     }
 
     private static boolean isDpad(int code) {
