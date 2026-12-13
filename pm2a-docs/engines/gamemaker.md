@@ -65,6 +65,12 @@ Android the system linker loads it as it is.
   For a port with `disable_controller`, only the buttons its `.gptk` gives a key are shown, and they press those keys.
   `src/test/.../TouchControlsScreens.java` draws them in their main states to PNGs on the JVM (Robolectric), which CI
   keeps as the `pm2a-gamemaker-touch-controls` artifact.
+- **Rumble** (`Rumble.java`): the runner's `F_GamepadSetVibration` does nothing for a gamepad on Android, so, as
+  gmloader, the shell takes it over (a 16-byte jump written over its start; it reads its arguments with `YYGetReal`)
+  and passes pad number, left and right to `Runner.onVibration`. The strengths are multiplied by `rumble_scale`,
+  clamped to 0..1 and held up to 10 s or until the game changes them, as gmloader does. A pad with two motors gets
+  left and right apart (Android 12+), else the stronger value; the touch controls, or no pad at all, vibrate the phone.
+  `disable_rumble` leaves the runner unchanged.
 - **gmloader.json options**: `disable_controller`, `disable_joystick` (axes read as 0), `disable_depth` (calls
   `surface_depth_disable(true)` before the game starts) and `disable_extensions` (`Extension_Load` returns at once)
   behave as in gmloader. `show_cursor` and `disable_texhack` concern gmloader on Linux only.
@@ -124,6 +130,8 @@ These are marked in the code too. Each needs a device run before anything is cal
 - Old runners: `GamepadGMLMapping(slot, constant)` returning the button index for `gp_face1`.. and the axis index for
   `gp_axislh`..; the button and axis order in the polled arrays. `registerGamepadConnected` is not called: the
   runner seems to poll `GamepadsCount` / `GamepadConnected` instead.
+- Pad numbers for rumble on 2.3+ runners: that the runner numbers pads by the lowest free number, in the order they
+  are announced.
 - Touch controls on 2.3+ runners: that the runner finds an SDL mapping for the made-up Xbox 360 pad, and accepts its
   device id (0x7000, which no real device has).
 - Replacing the JNIEnv function table: ART may restore its own table (CheckJNI toggles); the shim then stops answering
@@ -131,7 +139,6 @@ These are marked in the code too. Each needs a device run before anything is cal
 
 ## Not done yet
 
-- Rumble (`disable_rumble`, `rumble_scale`).
 - gmloader's other runner patches (extensions, FMOD, video, Lua, Steam/GameFrame stubs).
 - Ports whose launch script starts gmloader with `-a` (an archive override), and ports whose script does its patching
   outside the patch script in a way the stand-in PortMaster does not provide (the log says which command failed).
