@@ -1,0 +1,6 @@
+{
+  "version": 4,
+  "name": "fakelove.zip",
+  "items": ["Fake Love.sh", "fakelove"],
+  "attr": {"title": "Fake LÖVE", "porter": ["pm2a"], "rtr": true, "runtime": [], "arch": ["aarch64"]}
+}

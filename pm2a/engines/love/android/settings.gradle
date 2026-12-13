@@ -1,0 +1,37 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+//
+// The LÖVE app shell: ':app' (this project's activity) with ':pm2a-input' (the on-screen controller every shell
+// shares) on top of ':love', LÖVE for Android built from
+// love-android's own sources (tag 11.5a, with its submodules) by love/build.gradle. Where those sources are:
+// PM2A_LOVE_ANDROID, else loveAndroidDir in pm2a-love.properties (the packer writes it), else ./love-android.
+pluginManagement {
+    repositories {
+        google()
+        mavenCentral()
+        gradlePluginPortal()
+    }
+}
+dependencyResolutionManagement {
+    repositoriesMode.set(RepositoriesMode.FAIL_ON_PROJECT_REPOS)
+    repositories {
+        google()
+        mavenCentral()
+    }
+}
+
+def pm2aLove = new Properties()
+def pm2aLoveFile = file("pm2a-love.properties")
+if (pm2aLoveFile.exists()) pm2aLoveFile.withInputStream { pm2aLove.load(it) }
+def loveAndroid = System.getenv("PM2A_LOVE_ANDROID") ?: pm2aLove.getProperty("loveAndroidDir", "love-android")
+gradle.ext.loveAndroidDir = new File(loveAndroid).isAbsolute() ? new File(loveAndroid) : new File(rootDir, loveAndroid)
+if (!new File(gradle.ext.loveAndroidDir, "love/src/jni/love/src/love.cpp").exists()) {
+    throw new GradleException("love-android's sources (tag 11.5a, with submodules) are not at " +
+            gradle.ext.loveAndroidDir + ": run pm2a/engines/love/android/fetch-love-android.sh <dir> and set " +
+            "PM2A_LOVE_ANDROID=<dir> (see pm2a-docs/engines/love.md)")
+}
+
+rootProject.name = "pm2a-love"
+include ":app", ":love"
+// The shared input library: beside this file in a packed project (the packer copies it there), else in the repository.
+include ":pm2a-input"
+project(":pm2a-input").projectDir = file("pm2a-input").isDirectory() ? file("pm2a-input") : file("../../../common/android/input")
