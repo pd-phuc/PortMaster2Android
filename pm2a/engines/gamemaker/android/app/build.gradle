@@ -68,12 +68,27 @@ android {
             includeAndroidResources = true
             all {
                 systemProperty "pm2a.screens", "${buildDir}/touch-controls"
+                // Robolectric's Android jar comes through Gradle (cached, retried) rather than its own download.
+                dependsOn "robolectricJars"
+                systemProperty "robolectric.offline", "true"
+                systemProperty "robolectric.dependency.dir", "${buildDir}/robolectric-jars"
             }
         }
     }
 }
 
+configurations {
+    robolectricSdk { transitive = false }
+}
+
+tasks.register("robolectricJars", Copy) {
+    from configurations.robolectricSdk
+    into "${buildDir}/robolectric-jars"
+}
+
 dependencies {
+    // Android 14 (sdk 34), as Robolectric 4.14.1 names it (DefaultSdkProvider).
+    robolectricSdk "org.robolectric:android-all-instrumented:14-robolectric-10818077-i7"
     testImplementation "junit:junit:4.13.2"
     testImplementation "org.robolectric:robolectric:4.14.1"
 }
