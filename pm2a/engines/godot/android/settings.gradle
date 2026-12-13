@@ -1,0 +1,20 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+pluginManagement {
+    repositories {
+        google()
+        mavenCentral()
+        gradlePluginPortal()
+    }
+}
+dependencyResolutionManagement {
+    repositoriesMode.set(RepositoriesMode.FAIL_ON_PROJECT_REPOS)
+    repositories {
+        google()
+        mavenCentral()
+    }
+}
+rootProject.name = "pm2a-godot"
+include ":app"
+// The shared input library: beside this file in a packed project (the packer copies it there), else in the repository.
+include ":pm2a-input"
+project(":pm2a-input").projectDir = file("pm2a-input").isDirectory() ? file("pm2a-input") : file("../../../common/android/input")
