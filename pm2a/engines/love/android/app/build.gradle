@@ -1,0 +1,63 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+//
+// The LÖVE app shell. The packer (pm2a/engines/love/packer) copies this project into a work folder, puts the game in
+// src/main/assets/game.love and the port's settings in src/main/assets/pm2a/, and writes pm2a.properties beside this
+// file. Built as it is in the repository (no game), it gives LÖVE's own "no game" screen.
+plugins {
+    id "com.android.application"
+}
+
+def port = new Properties()
+def portFile = file("pm2a.properties")
+if (portFile.exists()) portFile.withInputStream { port.load(it) }
+
+android {
+    namespace "dev.pm2a.love"
+    compileSdk 35
+
+    defaultConfig {
+        applicationId port.getProperty("applicationId", "dev.pm2a.love.shell")
+        minSdk 26
+        targetSdk 35
+        versionCode Integer.parseInt(port.getProperty("versionCode", "1"))
+        versionName port.getProperty("versionName", "0.1")
+        manifestPlaceholders = [appLabel: port.getProperty("appLabel", "PM2A LÖVE")]
+        ndk {
+            abiFilters "arm64-v8a"
+        }
+    }
+
+    // game.love is a zip already; LÖVE copies it out of the APK at start, which is faster when it is stored.
+    androidResources {
+        noCompress += ["love"]
+    }
+
+    buildTypes {
+        release {
+            minifyEnabled false
+            // Signed with the debug key until the project has its own signing (open in PM2A.md).
+            signingConfig signingConfigs.debug
+        }
+    }
+
+    compileOptions {
+        sourceCompatibility JavaVersion.VERSION_17
+        targetCompatibility JavaVersion.VERSION_17
+    }
+
+    testOptions {
+        unitTests {
+            all {
+                testLogging {
+                    exceptionFormat "full"
+                }
+            }
+        }
+    }
+}
+
+dependencies {
+    implementation project(":love")
+    implementation project(":pm2a-input")
+    testImplementation "junit:junit:4.13.2"
+}

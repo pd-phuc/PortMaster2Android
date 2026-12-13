@@ -1,0 +1,73 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+//
+// LÖVE for Android, built from love-android's sources where settings.gradle found them, without changing them:
+// its native build (ndk-build: LÖVE, SDL2, LuaJIT, OpenAL, ...), SDL's Java side and LÖVE's GameActivity, with the
+// resource of its "embed" flavour (the game is in the APK's assets/game.love). love-android's own build.gradle is not
+// used: this one builds arm64-v8a only and goes with this project's Gradle and Android plugin versions.
+plugins {
+    id "com.android.library"
+}
+
+def loveAndroid = gradle.ext.loveAndroidDir
+
+android {
+    namespace "org.love2d.android"
+    compileSdk 35
+    // The NDK love-android 11.5a is built and tested with.
+    ndkVersion "25.2.9519653"
+
+    defaultConfig {
+        minSdk 26
+        // GameActivity's manifest entry, which :app replaces with its own activity, uses these.
+        manifestPlaceholders = [NAME: "LÖVE", ORIENTATION: "sensorLandscape"]
+        externalNativeBuild {
+            ndkBuild {
+                arguments "-j" + Runtime.runtime.availableProcessors()
+            }
+        }
+        ndk {
+            abiFilters "arm64-v8a"
+        }
+    }
+
+    sourceSets {
+        main {
+            manifest.srcFile "${loveAndroid}/love/src/main/AndroidManifest.xml"
+            java.srcDirs = ["${loveAndroid}/love/src/jni/SDL2/android-project/app/src/main/java",
+                            "${loveAndroid}/love/src/main/java"]
+            res.srcDirs = ["${loveAndroid}/love/src/embed/res"]
+        }
+    }
+
+    externalNativeBuild {
+        ndkBuild {
+            path "${loveAndroid}/love/src/jni/Android.mk"
+        }
+    }
+
+    buildTypes {
+        release {
+            minifyEnabled false
+        }
+    }
+
+    compileOptions {
+        sourceCompatibility JavaVersion.VERSION_17
+        targetCompatibility JavaVersion.VERSION_17
+    }
+
+    packaging {
+        jniLibs {
+            // SDL2 is linked into liblove.so; love-android leaves its own libSDL2.so out too.
+            excludes += ["lib/*/libSDL2.so"]
+        }
+    }
+
+    lint {
+        abortOnError false
+    }
+}
+
+dependencies {
+    api "androidx.appcompat:appcompat:1.6.1"
+}

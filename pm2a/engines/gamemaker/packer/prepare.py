@@ -8,7 +8,7 @@ assets/ into the runner archive. Those steps are free-form bash, different in ea
 them this module runs the launch script itself in a stand-in PortMaster:
 
 - a copy of the port in a sandbox folder (the port folder given is never written to),
-- a control folder ($XDG_DATA_HOME/PortMaster) with control.txt, device_info.txt and utils/patcher.txt written here,
+- a control folder ($XDG_DATA_HOME/PortMaster) with control.txt and utils/patcher.txt from pm2a/common/standin.py,
   and xdelta3 / 7zzs pointing at the build machine's own tools,
 - the GMToolkit runtime unpacked from PortMaster's runtimes (gmtoolkit.aarch64.squashfs) with its aarch64 tools
   (oggenc, oggdec, the UndertaleModCli launcher) replaced by the build machine's, and the build machine's dotnet where
@@ -23,9 +23,12 @@ and oggenc/oggdec (vorbis-tools), 7z. A missing tool fails that port's step, wit
 import os
 import shlex
 import shutil
-import stat
 import subprocess
 from pathlib import Path
+
+from pm2a.common.standin import PATCHER_TXT, control_txt
+from pm2a.common.standin import host_tool as _host_tool
+from pm2a.common.standin import write as _write
 
 GMLOADER_NAMES = ("gmloadernext.aarch64", "gmlnext.aarch64", "gmloader", "gmloader.aarch64")
 
@@ -40,65 +43,6 @@ class Prepared:
         self.gmloader_json = Path(gmloader_json)
         self.log = Path(log)
 
-
-def _write(path, text, executable=False):
-    path.parent.mkdir(parents=True, exist_ok=True)
-    path.write_text(text)
-    if executable:
-        path.chmod(path.stat().st_mode | stat.S_IXUSR | stat.S_IXGRP | stat.S_IXOTH)
-
-
-def _host_tool(*names):
-    for n in names:
-        p = shutil.which(n)
-        if p:
-            return p
-    return None
-
-
-def control_txt(roms, width, height):
-    # The subset of PortMaster's control.txt that GameMaker launch scripts use (counted over the 578 gmloader ports).
-    directory = str(roms).lstrip("/")
-    return f"""# PM2A stand-in for PortMaster's control.txt (pm2a/engines/gamemaker/packer/prepare.py)
-directory={shlex.quote(directory)}
-ESUDO=""
-ESUDOKILL="-1"
-CFW_NAME="PM2A"
-CFWNAME="PM2A"
-OS_NAME="PM2A"
-DEVICE_NAME="PM2A"
-DEVICE_ARCH="aarch64"
-DEVICE_CPU="unknown"
-DEVICE_RAM=8
-DISPLAY_WIDTH={width}
-DISPLAY_HEIGHT={height}
-DISPLAY_ORIENTATION=0
-ASPECT_X={width}
-ASPECT_Y={height}
-ANALOG_STICKS=2
-ANALOGSTICKS=2
-LOWRES="N"
-GPTOKEYB="true"
-GPTOKEYB2="true"
-SDL_GAMECONTROLLERCONFIG_FILE="/dev/null"
-sdl_controllerconfig=""
-export ESUDO CFW_NAME DEVICE_ARCH DISPLAY_WIDTH DISPLAY_HEIGHT controlfolder directory
-get_controls() {{ :; }}
-pm_message() {{ echo "[pm_message] $*"; }}
-pm_show_error() {{ echo "[pm_show_error] $*" >&2; }}
-pm_platform_helper() {{ :; }}
-pm_plateform_helper() {{ :; }}
-pm_helper() {{ :; }}
-pm_gptokeyb_finish() {{ :; }}
-pm_finish() {{ :; }}
-"""
-
-
-PATCHER_TXT = """# PM2A stand-in for PortMaster's utils/patcher.txt: run the patch script, without PortMaster's progress screen.
-echo "pm2a: patch step $PATCHER_FILE for $PATCHER_GAME"
-bash "$PATCHER_FILE"
-echo "pm2a: patch step exited with $?"
-"""
 
 RECORDER = """#!/bin/sh
 # PM2A: stands in for gmloader. Notes where and with what the port's launch script started the game, then exits.

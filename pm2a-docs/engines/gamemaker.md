@@ -53,8 +53,8 @@ Android the system linker loads it as it is.
   `GamepadButtonValues` (16 values in GML order, `gp_face1` .. `gp_padr`), `GamepadAxesValues` (left x/y, right x/y)
   and `GamepadGMLMapping`. Up to 4 pads, in the order they connect. Triggers past half way and the hat press the
   matching buttons. The `.gptk` keys work here too.
-- **Touch controls** (`TouchControls.java` draws them and runs the layout editor, `TouchInput.java` decides what each
-  touch drives, the layout model in `dev/pm2a/gm/touch/`, the menu in `PadMenu.java`): the same full pad for every game:
+- **Touch controls** (the shared input library, see [the touch-controls reference](../reference/touch-controls.md);
+  `GameActivity` passes what it reports to the runner): the same full pad for every game:
   left and right sticks, the d-pad, A/B/X/Y in Xbox order (A bottom, B right, X left, Y top), L1/L2/R1/R2, Select and
   Start; no L3/R3 by default (a button of the player's own can press them). Places are fractions of the view, sizes in
   physical units (1/135 inch); on a tall landscape screen the default keeps to the bottom 380 units. A small button at
@@ -69,7 +69,7 @@ Android the system linker loads it as it is.
   (vendor 045e, product 028e; d-pad as a hat, L2/R2 as trigger axes, right stick on Z/RZ), on older runners a polled
   slot. For a port with `disable_controller` each button presses the key its `.gptk` gives it, and the left stick its
   `left_analog_*` keys.
-  `src/test/.../TouchControlsScreens.java` draws them in their main states to PNGs on the JVM (Robolectric), which CI
+  The library's `TouchControlsScreens` test draws them in their main states to PNGs on the JVM (Robolectric), which CI
   keeps as the `pm2a-gamemaker-touch-controls` artifact.
 - **Rumble** (`Rumble.java`): the runner's `F_GamepadSetVibration` does nothing for a gamepad on Android, so, as
   gmloader, the shell takes it over (a 16-byte jump written over its start; it reads its arguments with `YYGetReal`)

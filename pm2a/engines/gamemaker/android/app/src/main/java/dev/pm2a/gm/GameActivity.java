@@ -18,6 +18,12 @@ import android.widget.FrameLayout;
 
 import com.yoyogames.runner.RunnerJNILib;
 
+import dev.pm2a.input.Controls;
+import dev.pm2a.input.PadMenu;
+import dev.pm2a.input.PictureFit;
+import dev.pm2a.input.TouchControls;
+import dev.pm2a.input.TouchInput;
+
 
 /** One activity: a full-screen surface the runner draws to, and the device's buttons, sticks and touch. */
 public final class GameActivity extends Activity implements SurfaceHolder.Callback, TouchInput.Listener, PadMenu.Host,

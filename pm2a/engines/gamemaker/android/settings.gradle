@@ -15,3 +15,6 @@ dependencyResolutionManagement {
 }
 rootProject.name = "pm2a-gamemaker"
 include ":app"
+// The shared input library: beside this file in a packed project (the packer copies it there), else in the repository.
+include ":pm2a-input"
+project(":pm2a-input").projectDir = file("pm2a-input").isDirectory() ? file("pm2a-input") : file("../../../common/android/input")
