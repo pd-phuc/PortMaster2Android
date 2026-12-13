@@ -51,7 +51,7 @@ public class TouchControlsScreens {
     private final VirtualPad.Listener listener = new VirtualPad.Listener() {
         @Override
         public void onPadButton(int keyCode, boolean down) {
-            events.add(KeyEvent.keyCodeToString(keyCode) + (down ? " down" : " up"));
+            events.add(key(keyCode, down));
         }
 
         @Override
@@ -74,6 +74,11 @@ public class TouchControlsScreens {
             events.add("menu");
         }
     };
+
+    // KeyEvent.keyCodeToString gives bare numbers under Robolectric, so events name keys by number.
+    private static String key(int keyCode, boolean down) {
+        return keyCode + (down ? " down" : " up");
+    }
 
     @Before
     public void setUp() {
@@ -162,15 +167,15 @@ public class TouchControlsScreens {
         touch(pad, MotionEvent.ACTION_DOWN, 0, new float[][] {f0});
         touch(pad, MotionEvent.ACTION_POINTER_DOWN, 1, new float[][] {f0, f1});
         shot(pad, "2-pressed-diagonal-and-a-b");
-        assertTrue(events.toString(), events.contains("KEYCODE_DPAD_UP down"));
-        assertTrue(events.toString(), events.contains("KEYCODE_DPAD_RIGHT down"));
-        assertTrue(events.toString(), events.contains("KEYCODE_BUTTON_A down"));
-        assertTrue(events.toString(), events.contains("KEYCODE_BUTTON_B down"));
+        assertTrue(events.toString(), events.contains(key(KeyEvent.KEYCODE_DPAD_UP, true)));
+        assertTrue(events.toString(), events.contains(key(KeyEvent.KEYCODE_DPAD_RIGHT, true)));
+        assertTrue(events.toString(), events.contains(key(KeyEvent.KEYCODE_BUTTON_A, true)));
+        assertTrue(events.toString(), events.contains(key(KeyEvent.KEYCODE_BUTTON_B, true)));
         // Slide the button finger onto Y: A and B go, Y comes.
         float[] y = pad.centreOf("y");
         touch(pad, MotionEvent.ACTION_MOVE, 0, new float[][] {f0, {y[0], y[1]}});
-        assertTrue(events.toString(), events.contains("KEYCODE_BUTTON_A up"));
-        assertTrue(events.toString(), events.contains("KEYCODE_BUTTON_Y down"));
+        assertTrue(events.toString(), events.contains(key(KeyEvent.KEYCODE_BUTTON_A, false)));
+        assertTrue(events.toString(), events.contains(key(KeyEvent.KEYCODE_BUTTON_Y, true)));
     }
 
     @Test
