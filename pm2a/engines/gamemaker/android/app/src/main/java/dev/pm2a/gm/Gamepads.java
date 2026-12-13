@@ -22,7 +22,7 @@ import java.util.List;
  * when the device has AXIS_HAT_X, and SDL's button mask. Button events carry the Android key code; the runner converts
  * it (ConvertAndroidKeyCode). Argument order read from the runner's onGPDeviceAdded (6 Feet Under's libyoyo.so).
  */
-final class Gamepads implements InputManager.InputDeviceListener {
+final class Gamepads implements InputManager.InputDeviceListener, PadInput {
     private static final String TAG = "pm2a-gm";
 
     private static final class Pad {
@@ -49,12 +49,14 @@ final class Gamepads implements InputManager.InputDeviceListener {
     }
 
     /** Announce the pads already connected and follow changes. Call on the UI thread once the runner started. */
-    void start() {
+    @Override
+    public void start() {
         for (int id : InputDevice.getDeviceIds()) onInputDeviceAdded(id);
         inputManager.registerInputDeviceListener(this, new Handler(Looper.getMainLooper()));
     }
 
-    void stop() {
+    @Override
+    public void stop() {
         inputManager.unregisterInputDeviceListener(this);
     }
 
@@ -63,10 +65,6 @@ final class Gamepads implements InputManager.InputDeviceListener {
         int sources = device.getSources();
         return (sources & InputDevice.SOURCE_GAMEPAD) == InputDevice.SOURCE_GAMEPAD
                 || (sources & InputDevice.SOURCE_JOYSTICK) == InputDevice.SOURCE_JOYSTICK;
-    }
-
-    boolean has(int deviceId) {
-        return pads.get(deviceId) != null;
     }
 
     @Override
@@ -120,7 +118,8 @@ final class Gamepads implements InputManager.InputDeviceListener {
     }
 
     /** A button of a known pad: true if it was sent to the runner as a gamepad button. */
-    boolean onKey(KeyEvent event) {
+    @Override
+    public boolean onKey(KeyEvent event) {
         Pad pad = pads.get(event.getDeviceId());
         if (pad == null) return false;
         int code = event.getKeyCode();
@@ -131,7 +130,8 @@ final class Gamepads implements InputManager.InputDeviceListener {
     }
 
     /** Stick, trigger and hat movement of a known pad: true if it was sent to the runner. */
-    boolean onMotion(MotionEvent event) {
+    @Override
+    public boolean onMotion(MotionEvent event) {
         Pad pad = pads.get(event.getDeviceId());
         if (pad == null) return false;
         float[] values = new float[pad.axes.length];
