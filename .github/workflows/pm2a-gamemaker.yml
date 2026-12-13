@@ -1,0 +1,106 @@
+# PM2A: the GameMaker engine's checks (CONTRIBUTING.md, "Testing"): the packer's unit tests; the app shell built into a
+# debug APK on its own; and a made-up port around a stand-in runner (tests/standin) packed and built into an APK, end to
+# end. No game, runner or game data is built or uploaded here.
+name: pm2a-gamemaker
+
+on:
+  pull_request:
+    paths:
+      - 'pm2a/**'
+      - '.github/workflows/pm2a-gamemaker.yml'
+  push:
+    branches: [dev]
+    paths:
+      - 'pm2a/**'
+      - '.github/workflows/pm2a-gamemaker.yml'
+
+permissions:
+  contents: read
+
+concurrency:
+  group: pm2a-gamemaker-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  tests:
+    name: Packer unit tests
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          sparse-checkout: |
+            pm2a
+            pm2a-docs
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - run: python3 -m unittest discover -s pm2a -t . -v
+
+  shell:
+    name: App shell builds
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          sparse-checkout: |
+            pm2a
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+      - uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: '8.11.1'
+      - name: NDK and CMake
+        run: |
+          yes | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" --install "ndk;27.2.12479018" "cmake;3.22.1" "platforms;android-35" "build-tools;35.0.0" > /dev/null
+      - name: Build the shell
+        run: gradle -p pm2a/engines/gamemaker/android assembleDebug --stacktrace --no-daemon
+      - name: Touch-control screenshots
+        run: |
+          gradle -p pm2a/engines/gamemaker/android testDebugUnitTest --stacktrace --no-daemon || {
+            ls -l pm2a/engines/gamemaker/android/app/build/robolectric-jars; exit 1; }
+          ls -l pm2a/engines/gamemaker/android/app/build/touch-controls
+          # Also in the log, base64, for readers that cannot fetch artifacts.
+          for f in pm2a/engines/gamemaker/android/app/build/touch-controls/*.png; do
+            echo "PM2A-PNG-BEGIN $(basename "$f")"; base64 -w 0 "$f"; echo; echo "PM2A-PNG-END"
+          done
+      - name: What the APK holds
+        run: unzip -lv pm2a/engines/gamemaker/android/app/build/outputs/apk/debug/app-debug.apk
+      - name: Build the stand-in runner
+        run: |
+          cmake -S pm2a/engines/gamemaker/tests/standin -B build/standin \
+            -DCMAKE_TOOLCHAIN_FILE="$ANDROID_HOME/ndk/27.2.12479018/build/cmake/android.toolchain.cmake" \
+            -DANDROID_ABI=arm64-v8a -DANDROID_PLATFORM=26 -DCMAKE_BUILD_TYPE=Release
+          cmake --build build/standin
+      - name: Pack the stand-in port and build its APK
+        run: |
+          python3 -m pm2a.engines.gamemaker.tests.standin.make_port build/standin/libyoyo.so build/standin-port
+          python3 -m pm2a.engines.gamemaker.packer.pack build/standin-port build/standin-app --prepare
+          gradle -p build/standin-app assembleDebug --stacktrace --no-daemon
+          apk=build/standin-app/app/build/outputs/apk/debug/app-debug.apk
+          unzip -lv "$apk"
+          for f in lib/arm64-v8a/libyoyo.so lib/arm64-v8a/libpm2a_gm.so assets/game.droid assets/pm2a/controls.json assets/pm2a/port.json classes.dex; do
+            unzip -l "$apk" "$f" > /dev/null || { echo "missing in the APK: $f"; exit 1; }
+          done
+          unzip -lv "$apk" assets/game.droid | grep -q ' Stored ' || { echo "assets/game.droid is compressed"; exit 1; }
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: pm2a-gamemaker-touch-controls
+          path: pm2a/engines/gamemaker/android/app/build/touch-controls
+          retention-days: 14
+      - uses: actions/upload-artifact@v4
+        with:
+          name: pm2a-gamemaker-standin-debug
+          path: build/standin-app/app/build/outputs/apk/debug/app-debug.apk
+          retention-days: 14
+      - uses: actions/upload-artifact@v4
+        with:
+          name: pm2a-gamemaker-shell-debug
+          path: |
+            pm2a/engines/gamemaker/android/app/build/outputs/apk/debug/app-debug.apk
+            pm2a/engines/gamemaker/android/app/build/intermediates/merged_native_libs/debug/**/libpm2a_gm.so
+          retention-days: 14

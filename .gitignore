@@ -5,3 +5,16 @@
 # Special file, ignore it. :)
 .github_check
 .hash_cache
+
+# PM2A: build outputs and local files, never committed (CONTRIBUTING.md, "Commit and PR rules")
+build/
+.gradle/
+local.properties
+*.apk
+*.aab
+*.keystore
+*.jks
+__pycache__/
+# Internal notes: kept out of the repository
+/internal/
+*.internal.md

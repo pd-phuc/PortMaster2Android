@@ -1,0 +1,6 @@
+{
+  "version": 4,
+  "name": "fakepatch.zip",
+  "items": ["Fake Patch.sh", "fakepatch"],
+  "attr": {"title": "Fake Patch", "rtr": true, "runtime": ["gmtoolkit.squashfs"]}
+}

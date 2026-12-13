@@ -1,0 +1,98 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+//
+// The GameMaker app shell. The packer (pm2a/engines/gamemaker/packer) copies this project into a work folder, puts the
+// port's runner libraries in src/main/jniLibs/arm64-v8a and its game files in src/main/assets, and writes
+// pm2a.properties beside this file. Built as it is in the repository (no pm2a.properties, no runner), it gives the
+// shell alone: an APK that starts and logs that libyoyo.so is missing.
+plugins {
+    id "com.android.application"
+}
+
+def port = new Properties()
+def portFile = file("pm2a.properties")
+if (portFile.exists()) portFile.withInputStream { port.load(it) }
+
+android {
+    namespace "dev.pm2a.gm"
+    compileSdk 35
+    ndkVersion port.getProperty("ndkVersion", "27.2.12479018")
+
+    defaultConfig {
+        applicationId port.getProperty("applicationId", "dev.pm2a.gm.shell")
+        minSdk 26
+        targetSdk 35
+        versionCode Integer.parseInt(port.getProperty("versionCode", "1"))
+        versionName port.getProperty("versionName", "0.1")
+        manifestPlaceholders = [appLabel: port.getProperty("appLabel", "PM2A GameMaker")]
+        ndk {
+            abiFilters "arm64-v8a"
+        }
+    }
+
+    externalNativeBuild {
+        cmake {
+            path "src/main/cpp/CMakeLists.txt"
+        }
+    }
+
+    // The runner reads its files (assets/game.droid, audio groups, included files) straight out of the APK as a zip,
+    // so they are stored, not deflated. The packer lists the extensions the port has.
+    androidResources {
+        noCompress += port.getProperty("noCompress", "droid,ogg,wav,mp3,dat,ini,txt,json,ttf,png,csv,bin").split(",").toList()
+    }
+
+    packaging {
+        jniLibs {
+            // The runner libraries are prebuilt by YoYo Games; keep them as they came.
+            keepDebugSymbols += ["**/libyoyo.so", "**/libc++_shared.so", "**/liboboe.so"]
+        }
+    }
+
+    buildTypes {
+        release {
+            minifyEnabled false
+            // Signed with the debug key until the project has its own signing (open in PM2A.md).
+            signingConfig signingConfigs.debug
+        }
+    }
+
+    compileOptions {
+        sourceCompatibility JavaVersion.VERSION_17
+        targetCompatibility JavaVersion.VERSION_17
+    }
+
+    // src/test draws the touch controls on the JVM (Robolectric's native graphics) and saves PNGs of them to
+    // build/touch-controls, so their look can be checked without a device. Not copied into packed ports.
+    testOptions {
+        unitTests {
+            includeAndroidResources = true
+            all {
+                systemProperty "pm2a.screens", "${buildDir}/touch-controls"
+                // Robolectric's Android jar comes through Gradle (cached, retried) rather than its own download.
+                dependsOn "robolectricJars"
+                testLogging {
+                    exceptionFormat "full"
+                    showStandardStreams true
+                }
+                systemProperty "robolectric.offline", "true"
+                systemProperty "robolectric.dependency.dir", "${buildDir}/robolectric-jars"
+            }
+        }
+    }
+}
+
+configurations {
+    robolectricSdk { transitive = false }
+}
+
+tasks.register("robolectricJars", Copy) {
+    from configurations.robolectricSdk
+    into "${buildDir}/robolectric-jars"
+}
+
+dependencies {
+    // Android 15 (sdk 35, the targetSdk), as Robolectric 4.14.1 names it (DefaultSdkProvider).
+    robolectricSdk "org.robolectric:android-all-instrumented:15-robolectric-12650502-i7"
+    testImplementation "junit:junit:4.13.2"
+    testImplementation "org.robolectric:robolectric:4.14.1"
+}
