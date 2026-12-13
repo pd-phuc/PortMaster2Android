@@ -1,5 +1,6 @@
-# PM2A: the GameMaker engine's checks (CONTRIBUTING.md, "Testing"): the packer's unit tests, and the app shell built into a
-# debug APK on its own, with no port in it (no runner, no game data: nothing of a game is built or uploaded here).
+# PM2A: the GameMaker engine's checks (CONTRIBUTING.md, "Testing"): the packer's unit tests; the app shell built into a
+# debug APK on its own; and a made-up port around a stand-in runner (tests/standin) packed and built into an APK, end to
+# end. No game, runner or game data is built or uploaded here.
 name: pm2a-gamemaker
 
 on:
@@ -59,6 +60,28 @@ jobs:
         run: gradle -p pm2a/engines/gamemaker/android assembleDebug --stacktrace --no-daemon
       - name: What the APK holds
         run: unzip -lv pm2a/engines/gamemaker/android/app/build/outputs/apk/debug/app-debug.apk
+      - name: Build the stand-in runner
+        run: |
+          cmake -S pm2a/engines/gamemaker/tests/standin -B build/standin \
+            -DCMAKE_TOOLCHAIN_FILE="$ANDROID_HOME/ndk/27.2.12479018/build/cmake/android.toolchain.cmake" \
+            -DANDROID_ABI=arm64-v8a -DANDROID_PLATFORM=26 -DCMAKE_BUILD_TYPE=Release
+          cmake --build build/standin
+      - name: Pack the stand-in port and build its APK
+        run: |
+          python3 -m pm2a.engines.gamemaker.tests.standin.make_port build/standin/libyoyo.so build/standin-port
+          python3 -m pm2a.engines.gamemaker.packer.pack build/standin-port build/standin-app --prepare
+          gradle -p build/standin-app assembleDebug --stacktrace --no-daemon
+          apk=build/standin-app/app/build/outputs/apk/debug/app-debug.apk
+          unzip -lv "$apk"
+          for f in lib/arm64-v8a/libyoyo.so lib/arm64-v8a/libpm2a_gm.so assets/game.droid assets/pm2a/controls.json assets/pm2a/port.json classes.dex; do
+            unzip -l "$apk" "$f" > /dev/null || { echo "missing in the APK: $f"; exit 1; }
+          done
+          unzip -lv "$apk" assets/game.droid | grep -q ' Stored ' || { echo "assets/game.droid is compressed"; exit 1; }
+      - uses: actions/upload-artifact@v4
+        with:
+          name: pm2a-gamemaker-standin-debug
+          path: build/standin-app/app/build/outputs/apk/debug/app-debug.apk
+          retention-days: 14
       - uses: actions/upload-artifact@v4
         with:
           name: pm2a-gamemaker-shell-debug
