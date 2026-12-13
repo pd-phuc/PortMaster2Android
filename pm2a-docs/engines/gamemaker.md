@@ -58,16 +58,42 @@ Android the system linker loads it as it is.
 ## Packing a port
 
 ```
-python3 -m pm2a.engines.gamemaker.packer.pack ports/<name> <work dir>/<name> [--build]
+python3 -m pm2a.engines.gamemaker.packer.pack ports/<name> <work dir>/<name> [--prepare --gmtoolkit <gmtoolkit>] [--build]
 ```
 
-The port's game files must be in place first. A Ready-to-Run port has them. For the others, copy your own game files
-in as the port's README says. Where the port's patch step changes the game (resolution, audio conversion, a
-`.xdelta` patch), run the port once in PortMaster first, then pack the patched folder: the packer does not run patch
-steps yet. With `--build` the packer runs `gradle assembleDebug` (Android SDK with NDK 27 and Gradle 8.9 or newer,
-`ANDROID_HOME` set, or a `local.properties` with `sdk.dir`).
+The port's game files must be in place first: a Ready-to-Run port has them; for the others, copy your own game files in
+as the port's README says. With `--build` the packer runs `gradle assembleDebug` (Android SDK with NDK 27 and Gradle 8.9
+or newer, `ANDROID_HOME` set, or a `local.properties` with `sdk.dir`). The output folder holds the game's data: it stays
+outside the repository and is never committed or shared.
 
-The output folder holds the game's data: it stays outside the repository and is never committed or shared.
+### The port's patch step (`--prepare`)
+
+About 110 GameMaker ports do not ship a ready game: on first launch their script runs a patch step (`tools/patchscript`)
+that applies an xdelta patch to `data.win`, runs UndertaleModTool scripts (screen size, fixes), re-encodes audio with
+gmKtool, renames `data.win` to `game.droid` and zips `assets/` into the runner archive. Each port's step is its own bash
+script, so `--prepare` (`packer/prepare.py`) does not re-implement them: it runs the port's launch script itself in a
+stand-in PortMaster on the build machine, in a copy of the port (the port folder given is never written to):
+
+- `$XDG_DATA_HOME/PortMaster` holds a `control.txt` (the variables and `pm_*` functions launch scripts use, a 1920x1080
+  screen unless `--display` says otherwise), `device_info.txt`, a `utils/patcher.txt` that just runs the patch script,
+  and `xdelta3` / `7zzs` pointing at the build machine's.
+- The GMToolkit runtime (`--gmtoolkit`: PortMaster's `gmtoolkit.aarch64.squashfs`, or it unpacked) is unpacked where the
+  scripts mount it, with its aarch64 `oggenc`, `oggdec` and `UndertaleModCli` launcher replaced by the build machine's;
+  the build machine's `dotnet` stands where ports mount the dotnet runtime. `mount`, `umount` and `sudo` do nothing.
+- Texture externalizing (`UndertaleModCli dump ... -e textures`), which moves textures out of `game.droid` into ASTC
+  files that only gmloader's texture loader reads, is answered with the game unchanged: the Android runner keeps its own
+  textures.
+- gmloader is replaced by a recorder: when the script launches the game, it notes the folder and the `gmloader.json` it
+  was given (some ports pick one of several), and the packer packs exactly that.
+
+A patch step that fails (it leaves `patcherr.txt`) stops the packer, with the launch script's log in
+`<out>.prepare/launch.log`. Build machine: Linux with bash, python3, zip, xdelta3, unsquashfs; dotnet 8 for the ports
+that run UndertaleModTool; vorbis-tools for those that re-encode audio.
+
+Run so far (2026-12-13, cloud build machine, Ubuntu 24.04, dotnet 8.0.34): 10 of the 11 Ready-to-Run ports with a patch step
+(6 Feet Under, Choky Suppression!, Dark Spasm, Fool's End, Frantic Dimension, Lasagna Boy Classic, Operius DX, Pentasma,
+Rolling Bird, Words With Freds; Dokimon was not tried, its files are not in the repository) and Super Crate Box, OpenDefender, Spelunky, Crabjuice all pack. Packed only:
+none of them has run on a device yet.
 
 ## Guesses not yet checked on a device
 
@@ -88,6 +114,7 @@ These are marked in the code too. Each needs a device run before anything is cal
   `registerGamepadConnected`.
 - Rumble (`disable_rumble`, `rumble_scale`).
 - gmloader's other runner patches (extensions, FMOD, video, Lua, Steam/GameFrame stubs).
-- Running a port's patch step (UndertaleModTool scripts, audio conversion, xdelta) inside the packer.
+- Ports whose launch script starts gmloader with `-a` (an archive override), and ports whose script does its patching
+  outside the patch script in a way the stand-in PortMaster does not provide (the log says which command failed).
 - Signing with a release key; the debug key is used.
 - Ports with only a 32-bit runner (`armeabi-v7a`).
