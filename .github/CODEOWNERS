@@ -1,3 +1,20 @@
-* @Cebion @kloptops @cdeletre
-ports/ @cdeletre @Cebion @JanTrueno @Slayer366 @kloptops @beniamino38 @Dia2809 @bmdhacks @ImCoKeMaN @Fraxinus88 @Ganimoth 
-runtimes/ @cdeletre @Cebion @JanTrueno @Slayer366 @kloptops @beniamino38 @Dia2809 @bmdhacks @ImCoKeMaN @Fraxinus88 @Ganimoth
+# PM2A: the protected files. Only the accounts behind a path change it: .github/workflows/protected-files.yml fails and closes any other account's pull
+# request that touches it. To protect one more file or folder, add a line: /path/to/file or /path/to/folder/, then the accounts, each with an @.
+# No wildcards and no teams. When two lines match a file, the later one counts, as on GitHub.
+# An engine lead is added to their engine's folder here (/pm2a/engines/<engine>/ @owner @lead): GitHub then asks them to review its pull requests.
+
+# PortMaster's own files: changed only by a sync from PortMaster upstream (CONTRIBUTING.md, "Where code goes")
+/ports/ @pd-phuc
+/runtimes/ @pd-phuc
+/tools/ @pd-phuc
+
+# The rules
+/AGENTS.md @pd-phuc
+/CLAUDE.md @pd-phuc
+/CONTRIBUTING.md @pd-phuc
+/pm2a/scripts/check-publish.sh @pd-phuc
+/pm2a/scripts/install-hooks.sh @pd-phuc
+
+# What protects the rest
+/.github/CODEOWNERS @pd-phuc
+/.github/workflows/ @pd-phuc
