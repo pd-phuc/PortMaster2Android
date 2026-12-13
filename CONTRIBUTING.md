@@ -149,6 +149,12 @@ Say what was not checked too.
 - **PortMaster's history is upstream's.** This project's own commits start after the fork point; every sync from
   PortMaster upstream is a merge commit by a maintainer that names the upstream commit it takes.
 
+### License
+
+This project's own code is under the GNU General Public License v3.0 or later ([pm2a/LICENSE](pm2a/LICENSE)); a
+contribution is taken under it. Code taken from another project keeps its license and its copyright lines, and must be
+compatible with GPLv3 (MIT, BSD, zlib, Apache 2.0, LGPL and GPLv3 are); say where it came from in the commit message.
+
 ## Using AI agents
 
 You may use coding tools, AI ones included, to prepare a change — but you are its author, you answer for it, and nothing in

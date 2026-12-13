@@ -40,6 +40,7 @@ Counted from the ports' launch scripts (first match per port), 2026-12-13:
 
 | Date | Entry |
 |---|---|
+| 2026-12-13 | License: this project's own code is GPL-3.0-or-later (`pm2a/LICENSE`), compatible with gmloader (droidports, GPLv3) which the GameMaker app shell will build on. PortMaster's files keep its MIT license. |
 | 2026-12-13 | Rules added: AGENTS.md, CONTRIBUTING.md, the publishing checks and hooks, the PR template, the protected files. Work happens on `dev`; `main` stays at the PortMaster import until the first release. |
 | 2026-12-13 | Forked from PortMaster-New. Surveyed the library by engine (table above). |
 

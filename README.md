@@ -15,6 +15,12 @@ team and the porters credited in each port; see [LICENSE](LICENSE) and each port
 
 This project's own code is in `pm2a/`, its docs in `pm2a-docs/`, and its status in [PM2A.md](PM2A.md).
 
+## License
+
+This project's own code and docs (`pm2a/`, `pm2a-docs/` and the files at the root that are not PortMaster's) are under the
+[GNU General Public License v3.0 or later](pm2a/LICENSE). PortMaster's files keep PortMaster's license ([LICENSE](LICENSE)),
+and each port keeps its own.
+
 ## Contributing
 
 Read [CONTRIBUTING.md](CONTRIBUTING.md) first. Using an AI assistant? Point it at [AGENTS.md](AGENTS.md).
