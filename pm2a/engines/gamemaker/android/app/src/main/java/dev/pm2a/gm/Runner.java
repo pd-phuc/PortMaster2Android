@@ -20,6 +20,22 @@ public final class Runner {
     private static volatile boolean exitRequested;
 
     /** Called by the runner (game_end, or the back action) through RunnerJNILib.MoveTaskToBack. */
+    interface VibrationListener {
+        void onVibration(int pad, float left, float right);
+    }
+
+    private static volatile VibrationListener vibrationListener;
+
+    static void setVibrationListener(VibrationListener l) {
+        vibrationListener = l;
+    }
+
+    /** gamepad_set_vibration(pad, left, right), from the runner thread (see nativeHookVibration). */
+    static void onVibration(int pad, float left, float right) {
+        VibrationListener l = vibrationListener;
+        if (l != null) l.onVibration(pad, left, right);
+    }
+
     public static void requestExit() {
         exitRequested = true;
     }
@@ -46,6 +62,8 @@ public final class Runner {
     static native void nativeGamepadHat(int deviceId, int hat, float x, float y);
     /** gmloader.json disable_depth and disable_extensions; call after nativeLoad, before nativeStartup. */
     static native void nativeApplyOptions(boolean disableDepth, boolean disableExtensions);
+    /** Send gamepad_set_vibration to onVibration; call after nativeLoad. False when the runner could not be changed. */
+    static native boolean nativeHookVibration();
     static native void nativePause();
     static native void nativeResume();
     public static native int nativeCreateVersionDSMap(int sdkInt, String release, String model, String device,

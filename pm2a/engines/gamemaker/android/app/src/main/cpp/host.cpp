@@ -211,6 +211,49 @@ JNIEXPORT void JNICALL Java_dev_pm2a_gm_Runner_nativeApplyOptions(JNIEnv *, jcla
     }
 }
 
+// gamepad_set_vibration(device, left, right) on the Android runner does nothing for a gamepad; as gmloader, the app
+// takes it over: the runner's F_GamepadSetVibration jumps to vibration_hook, which hands the values to
+// dev.pm2a.gm.Runner.onVibration (on the runner thread, which is a Java thread).
+using YYGetRealFn = double (*)(const RValue *, int);
+YYGetRealFn g_yy_get_real = nullptr;
+jclass g_pm2a_runner = nullptr;
+jmethodID g_on_vibration = nullptr;
+
+void vibration_hook(RValue *, void *, void *, int argc, RValue *args) {
+    if (argc < 3 || !args || !g_yy_get_real || !g_on_vibration) return;
+    jint device = (jint)g_yy_get_real(args, 0);
+    jfloat left = (jfloat)g_yy_get_real(args, 1);
+    jfloat right = (jfloat)g_yy_get_real(args, 2);
+    JNIEnv *env = nullptr;
+    if (g_vm->GetEnv((void **)&env, JNI_VERSION_1_6) != JNI_OK || !env) return;
+    env->CallStaticVoidMethod(g_pm2a_runner, g_on_vibration, device, left, right);
+    if (env->ExceptionCheck()) env->ExceptionClear();
+}
+
+JNIEXPORT jboolean JNICALL Java_dev_pm2a_gm_Runner_nativeHookVibration(JNIEnv *env, jclass cls) {
+    void *fn = dlsym(g_yoyo, "_Z21F_GamepadSetVibrationR6RValueP9CInstanceS2_iPS_");
+    g_yy_get_real = (YYGetRealFn)dlsym(g_yoyo, "_Z9YYGetRealPK6RValuei");
+    if (!fn || !g_yy_get_real) {
+        LOGE("rumble: runner has no F_GamepadSetVibration or YYGetReal");
+        return JNI_FALSE;
+    }
+    g_pm2a_runner = (jclass)env->NewGlobalRef(cls);
+    g_on_vibration = env->GetStaticMethodID(cls, "onVibration", "(IFF)V");
+    if (!g_on_vibration) {
+        env->ExceptionClear();
+        return JNI_FALSE;
+    }
+    // ldr x16, #8; br x16; .quad vibration_hook  (16 bytes; the function is 0xa4 bytes or more in the runners seen)
+    uint64_t target = (uint64_t)(uintptr_t)&vibration_hook;
+    const uint32_t code[4] = {0x58000050, 0xD61F0200, (uint32_t)target, (uint32_t)(target >> 32)};
+    if (!pm2a::write_code(fn, code, 4)) {
+        LOGE("rumble: could not take over F_GamepadSetVibration");
+        return JNI_FALSE;
+    }
+    LOGI("rumble: gamepad_set_vibration goes to the app");
+    return JNI_TRUE;
+}
+
 JNIEXPORT jboolean JNICALL Java_dev_pm2a_gm_Runner_nativeHasGamepads(JNIEnv *, jclass) {
     return g_gp_added && g_gp_removed && g_gp_key_down && g_gp_key_up && g_gp_axis ? JNI_TRUE : JNI_FALSE;
 }

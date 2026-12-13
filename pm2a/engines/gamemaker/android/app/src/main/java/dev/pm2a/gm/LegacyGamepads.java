@@ -179,7 +179,10 @@ public final class LegacyGamepads implements InputManager.InputDeviceListener, P
 
     // --- the on-screen controller, as one more pad ---
 
-    private static final int VIRTUAL_ID = Gamepads.VIRTUAL_ID;
+    @Override
+    public int deviceAt(int pad) {
+        return pad >= 0 && pad < SLOTS ? deviceIds[pad] : -1;
+    }
 
     @Override
     public void virtualConnected(boolean connected) {

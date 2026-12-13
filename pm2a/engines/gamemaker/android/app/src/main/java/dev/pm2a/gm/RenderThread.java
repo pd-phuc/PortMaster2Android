@@ -31,6 +31,7 @@ final class RenderThread extends Thread {
     private final double osType;
     private final boolean disableDepth;
     private final boolean disableExtensions;
+    private volatile boolean takeVibration;
 
     private final Object lock = new Object();
     // Input for the runner, delivered on this thread before the next frame.
@@ -82,6 +83,11 @@ final class RenderThread extends Thread {
     }
 
     /** Run once, on this thread, right after the runner has started (e.g. to announce the connected gamepads). */
+    /** Take over gamepad_set_vibration (Runner.onVibration) when the runner starts. Call before start(). */
+    void setTakeVibration(boolean take) {
+        takeVibration = take;
+    }
+
     void setOnStarted(Runnable r) {
         onStarted = r;
     }
@@ -136,6 +142,7 @@ final class RenderThread extends Thread {
                         break;
                     }
                     Runner.nativeApplyOptions(disableDepth, disableExtensions);
+                    if (takeVibration) Runner.nativeHookVibration();
                     Runner.nativeStartup(apkPath, saveDir, packageName, SLEEP_MARGIN_MS);
                     started = true;
                     if (onStarted != null) onStarted.run();
