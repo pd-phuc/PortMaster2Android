@@ -8,6 +8,7 @@ import android.os.Build;
 import android.util.Log;
 
 import dev.pm2a.gm.Runner;
+import dev.pm2a.gm.LegacyGamepads;
 
 import java.util.Locale;
 
@@ -55,5 +56,31 @@ public final class RunnerJNILib {
 
     public static String GetUDID() {
         return "";
+    }
+
+    // Gamepads for runners older than GameMaker 2.3, which poll them (dev.pm2a.gm.LegacyGamepads).
+
+    public static int GamepadsCount() {
+        return LegacyGamepads.count();
+    }
+
+    public static boolean GamepadConnected(int slot) {
+        return LegacyGamepads.connected(slot);
+    }
+
+    public static String GamepadDescription(int slot) {
+        return LegacyGamepads.description(slot);
+    }
+
+    public static float[] GamepadButtonValues(int slot) {
+        return LegacyGamepads.buttonValues(slot);
+    }
+
+    public static float[] GamepadAxesValues(int slot) {
+        return LegacyGamepads.axesValues(slot);
+    }
+
+    public static int GamepadGMLMapping(int slot, int constant) {
+        return LegacyGamepads.gmlMapping(slot, constant);
     }
 }

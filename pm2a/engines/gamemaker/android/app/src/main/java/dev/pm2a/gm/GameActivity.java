@@ -23,7 +23,7 @@ public final class GameActivity extends Activity implements SurfaceHolder.Callba
 
     private RenderThread renderThread;
     private Controls controls;
-    private Gamepads gamepads;  // null until the runner started, and when the port or its runner takes no pads
+    private PadInput gamepads;  // null until the runner started, and when the port takes no pads
     // Stick direction currently held, per axis: -1, 0 or 1.
     private int stickX;
     private int stickY;
@@ -53,15 +53,16 @@ public final class GameActivity extends Activity implements SurfaceHolder.Callba
                 PortConfig.gmloaderFlag(getAssets(), "disable_extensions", false));
         // As gmloader: disable_controller keeps pads away from the game (the .gptk keys still work).
         if (!PortConfig.gmloaderFlag(getAssets(), "disable_controller", false)) {
-            Gamepads pads = new Gamepads((InputManager) getSystemService(INPUT_SERVICE), renderThread,
-                    PortConfig.gmloaderFlag(getAssets(), "disable_joystick", false));
+            InputManager im = (InputManager) getSystemService(INPUT_SERVICE);
+            boolean noJoystick = PortConfig.gmloaderFlag(getAssets(), "disable_joystick", false);
             renderThread.setOnStarted(() -> {
-                if (Runner.nativeHasGamepads()) {
-                    runOnUiThread(() -> {
-                        gamepads = pads;
-                        pads.start();
-                    });
-                }
+                // A 2.3+ runner takes pads pushed to it; an older one polls RunnerJNILib for them.
+                PadInput pads = Runner.nativeHasGamepads() ? new Gamepads(im, renderThread, noJoystick)
+                        : new LegacyGamepads(im, noJoystick);
+                runOnUiThread(() -> {
+                    gamepads = pads;
+                    pads.start();
+                });
             });
         }
         renderThread.start();

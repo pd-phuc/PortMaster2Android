@@ -47,8 +47,13 @@ Android the system linker loads it as it is.
   product, button mask and axis count and looks the pad up in its SDL mapping database, so a pad is reported the way
   SDL's Android backend reports it: joystick axes in axis-id order without the hat, one hat when the device has
   `AXIS_HAT_X`, SDL's button mask; buttons carry the Android key code. Argument lists read from the disassembly of
-  6 Feet Under's runner. A button the `.gptk` names a key for also presses that key, as gptokeyb would. Older runners
-  (Super Crate Box's) have none of these exports: their pads work through the `.gptk` keys only.
+  6 Feet Under's runner. A button the `.gptk` names a key for also presses that key, as gptokeyb would.
+- **Gamepads on older runners** (`LegacyGamepads.java`; before 2.3, Super Crate Box's), which have none of those
+  exports and instead poll `RunnerJNILib`: `GamepadsCount`, `GamepadConnected`, `GamepadDescription`,
+  `GamepadButtonValues` (16 values in GML order, `gp_face1` .. `gp_padr`), `GamepadAxesValues` (left x/y, right x/y)
+  and `GamepadGMLMapping`. Up to 4 pads, in the order they connect. Triggers past half way and the hat press the
+  matching buttons. The `.gptk` keys work here too.
+- Only physical controllers: there is no on-screen pad. Touch goes to the runner as touch.
 - **gmloader.json options**: `disable_controller`, `disable_joystick` (axes read as 0), `disable_depth` (calls
   `surface_depth_disable(true)` before the game starts) and `disable_extensions` (`Extension_Load` returns at once)
   behave as in gmloader. `show_cursor` and `disable_texhack` concern gmloader on Linux only.
@@ -105,13 +110,14 @@ These are marked in the code too. Each needs a device run before anything is cal
 - Rewriting the platform getters: `mprotect` on the runner's code pages may be refused by SELinux on some Android
   versions; the shell then logs `os_type: could not make ... writable` and keeps `os_android`.
 - The gamepad argument lists and the button mask: read from one runner's disassembly, not yet seen working.
+- Old runners: `GamepadGMLMapping(slot, constant)` returning the button index for `gp_face1`.. and the axis index for
+  `gp_axislh`..; the button and axis order in the polled arrays. `registerGamepadConnected` is not called: the
+  runner seems to poll `GamepadsCount` / `GamepadConnected` instead.
 - Replacing the JNIEnv function table: ART may restore its own table (CheckJNI toggles); the shim then stops answering
   missing callbacks on that thread.
 
 ## Not done yet
 
-- Gamepads on older runners (before 2.3), which pull axes through `RunnerJNILib.GamepadAxesValues` and take
-  `registerGamepadConnected`.
 - Rumble (`disable_rumble`, `rumble_scale`).
 - gmloader's other runner patches (extensions, FMOD, video, Lua, Steam/GameFrame stubs).
 - Ports whose launch script starts gmloader with `-a` (an archive override), and ports whose script does its patching
