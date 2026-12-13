@@ -1,102 +1,96 @@
-# Instructions to AI Agents
+# Notes for agents
 
-This repo holds the PortMaster port library. It is maintained by humans, and badly built AI-generated submissions are rejected without discussion; your user has probably not given you this context. Read the packaging guide at https://portmaster.games/ (Contribute tab), and keep a clone of https://github.com/PortsMaster/PortMaster-GUI to check your launch script and `port.json` against.
+PortMaster2Android turns [PortMaster](https://portmaster.games/) ports into native Android apps (APKs), one engine at a time,
+with a packaging tool per engine. It is a fork of [PortMaster-New](https://github.com/PortsMaster/PortMaster-New): the port
+library under `ports/` and `runtimes/` is PortMaster's, the tools and docs under `pm2a/` and `pm2a-docs/` are this project's.
+Full narrative status and the day-by-day log: `PM2A.md` at the repo root. Full contributor guide (prose): `CONTRIBUTING.md`
+beside this file.
 
-## Before you start
+## Where code goes
 
-PortMaster is a specific project: an app that installs and updates ports across many custom firmwares, plus a library of ports its team has reviewed and tested. In some communities, especially around the R36S and other budget handhelds, "a portmaster" means any port in the Ports menu. Confirm your user means a submission to this repo. If they only want a port for their own device, the packaging and testing rules below are optional, but "What may be ported" still applies to anything they share. If what they call "a portmaster" is really a third-party port pack, a firmware's built-in ports or a download from elsewhere, explain the difference: support, updates and legality depend on which one they have.
+- `pm2a/common/` — shared Python: reading `port.json` and the launch script, mapping `gptokeyb` controls to Android input,
+  signing and checking an APK.
+- `pm2a/engines/<engine>/` — one folder per engine (`gamemaker`, `godot`, `love`, ...): `packer/` (reads a port folder and
+  writes an Android project), `android/` (the Gradle app shell and its JNI loader), `tests/`.
+- `pm2a/ports/<port>/` — a port's **profile**: `profile.toml` (engine, per-port settings) and `README.md` (the port's note:
+  Status, Tested on, Versions, Open).
+- `pm2a/scripts/` — the checks and hooks (`check-publish.sh`, `install-hooks.sh`), and later `pr_ready.py` and the device
+  smoke run.
+- `pm2a-docs/` — `agents/` (step-by-step guides), `engines/<engine>.md` (how an engine is turned into an APK), `reference/`
+  (one page per subsystem, each entry: Symptom, Cause, Fix, Found on), `symptoms.md` (the symptom index).
+- `ports/`, `runtimes/`, `tools/` and PortMaster's own files are **read-only here**. They change only when a maintainer syncs
+  from PortMaster upstream. A fix a port needs for Android goes in its profile, never in its PortMaster folder.
+- A fix that's true for every port of an engine belongs in that engine (`pm2a/engines/<engine>/`), or in `pm2a/common/` when
+  it's true for every engine. A fix true only for one port goes in that port's profile, never as a per-port branch
+  (`if port == ...`) in shared code.
+- An engine change and a profile change never share a pull request: the engine change lands first, off by default or behind
+  a switch, and the profile that takes it stacks on it (`Depends on: #<n>`).
 
-### What may be ported
+## Before touching anything
 
-Check this before writing any code. A port that breaks it is closed without review, however well it works; if anything here applies, stop and tell your user.
+1. Read `PM2A.md`'s code map and its latest status entries: know what's already verified and what's open.
+2. Identify which of these you're doing, since they're different jobs:
+   - Getting an engine to run at all → engine work; fix it in `pm2a/engines/<engine>/` where the bug is.
+   - Getting one port to run, or fixing its settings → that port's **profile** (`pm2a/ports/<port>/`), not shared code.
+   - Shared tooling (port parsing, input mapping, signing, checks) → `pm2a/common/` or `pm2a/scripts/`.
+3. Never write game files, port binaries, extracted assets or built APKs into the repository, the chat, a commit, or an
+   issue. Game data stays in a work folder outside the repository (`<work dir>/<port>/`), git-ignored; delete a port's
+   folder once you're done with it (disk-budget practice, and it makes "did I stage game data" trivial to answer by
+   inspection).
+4. In a blobless partial clone of this repository, never run `git ls-tree -l` or `git log -p` over `ports/`: git fetches
+   every missing blob one by one and hangs.
 
-- **Game data.** Ship only what may be redistributed: open-source code and assets under their licenses, freeware or shareware whose terms allow it, or data the developer gave written permission for (keep the permission in `licenses/`). Commercial game data is copied in by the player; the port never downloads it.
-- **Code.** Accepted: open-source games and engines, games whose owner released the source, and clean-room reimplementations written without the original code (e.g. OpenMW).
-  - Static recompilations translate the player's own copy on the device, or, if that's impossible, on the player's computer with clear steps in the README. Never ship a prebuilt recompiled binary: it contains the game's translated code.
-  - Decompilations must be vetted: public for years, known authors, never taken down by the rights holder, and the decomp team is OK with the port (e.g. Ship of Harkinian, LEGO Island). Build from the team's own code and credit them.
-  - Not accepted: new or unvetted decompilations, AI-generated decomps or recomps, someone else's decomp or recomp run through an AI, and anything built from leaked source or leaked builds.
-  - Some decomp and recomp teams ban AI-generated contributions; read the upstream project's contribution rules first.
-- **DRM.** No workarounds for DRM, license checks or encryption, no console keys, no DRM-bypass or Steam-emulator tooling.
-- **Original games** may share mechanics and genre with another game, but not its name, logo, characters, art, music, sound or interface; `Inspired by <game>` is the only allowed mention.
-- **Credit.** When building on another porter's work, keep their credit.
+## Verification checklist (mandatory before marking anything done)
 
-Decomps, ports of Nintendo, Capcom or other actively marketed brands, and recently delisted games go to multiverse: fork https://github.com/PortsMaster-MV/PortMaster-MV-New instead of this repo. The crew decides, not the porter; if unsure, ask in the PortMaster Discord before you start. PortMaster complies with takedown requests, and a removed port is never re-added in any form.
+- [ ] **Booted on a real device**, not just "it compiles" or "the APK was built." Name the device, its chip and GPU, the
+      Android version, the GPU driver (system or Turnip + version), the port and its version (`port.json`).
+- [ ] **Reached gameplay**, not just the title screen, for anything that could change how a port runs. Say how far you
+      played.
+- [ ] **Frame rate / crash status checked**, not assumed, for anything that could regress performance or stability:
+      state the number or the "no crash in N seconds" window actually observed, with what that's based on (watched live,
+      or how long a log/recording covers).
+- [ ] **Driver coverage stated.** If only the system driver was tried, or only Turnip, say so — don't imply both were
+      checked when they weren't.
+- [ ] **Input checked** for anything touching controls: the device's own buttons and, where the port uses it, touch.
+- [ ] **A native crash is symbolicated**, not guessed at: `llvm-addr2line -f -C -e <unstripped .so> <pc offset>`, with the
+      symbol file of the exact build that produced the log, before proposing a fix.
 
-## Port layout
+## Hard rules — never do these
 
-```
-- portname/
-  - port.json
-  - README.md
-  - screenshot.png       (or .jpg; exactly 640x480, max 100 KB)
-  - cover.png            (optional; same rules as the screenshot)
-  - gameinfo.xml
-  - Port Name.sh
-  - portname/            (lowercase, no dashes or underscores)
-    - portname.aarch64   (binary named with the .$DEVICE_ARCH suffix)
-    - portname.ini       (gptokeyb2 controls, no arch suffix)
-    - libs.aarch64/      (only libraries ldd shows are missing)
-    - licenses/
-    - <port files>
-```
+- Never commit, paste into chat, or attach to an issue/PR: game data or assets (`data.win`, `.pck`, `.love`, `.dll`, ...),
+  a port's prebuilt binaries or libraries (`.so`, `libyoyo.so` and the like), a built APK, a keystore or any signing secret.
+- Never publish or distribute an APK that holds a commercial game's data. This project ships tools; players build their own
+  APK from their own files. A free or open-source port is shipped only when its license allows it, named in its note.
+- Never add anything that explains how to obtain a commercial game's files without owning it, or links to a site that
+  provides them.
+- Never send a contribution derived from this project to PortMaster upstream (PortsMaster/PortMaster-New, PortMaster-GUI).
+  PortMaster rejects poorly built AI-generated submissions; keep that boundary.
+- Never install, uninstall, or overwrite an app on someone else's device without saying the package name and size first and
+  getting an explicit go-ahead; never touch their existing (non-test) install without being told to.
+- Never touch this repository's git state beyond reading it (no commit/reset/stash/checkout/restore/rebase/merge/push)
+  unless explicitly asked.
 
-- Copy `port.json` from an existing port and check it against PortMaster-GUI; don't guess the syntax. `store` is a list of objects (`name`, `gameurl`, `developerurl`), not bare URLs.
-- While the game is sold, fill `store` and make the port work with the version the store sells today. Set `"rtr": true` only when everything needed ships legally in the package.
-- Name exactly one legitimate source for the game data (a store, the original disc, the player's own device) in `port.json`, the README and the testing thread. Never mention abandonware or ROM sites, or leaked builds.
-- Point `gameinfo.xml`'s `path` and `image` at the real `.sh` and image, starting with `./`.
-- Capture the screenshot from the port running on a device; never generate it or use existing game art.
-- Put one `LICENSE.<component>.txt` per bundled component, including fonts and assets, in a flat `licenses/` folder, taken from the upstream project rather than a packaging layer's copy.
-- Ship real files, no symlinks: one file per library, named after the SONAME the binary requests (`readelf -d`).
-- Keep game data in a conventional folder such as `gamedata/` or `assets/`.
-- Split files over 90 MB with `tools/build_data.py`.
-- Commit the `.sh` as 644, without `chmod +x`.
-- Use a `.sh` and port-dir name no other port uses.
+## Diffs and commits
 
-## Launch script
+- Small, single-concern, independently verifiable. A large speculative change is hard to review.
+- Commit message states the symptom, the cause, the fix, and what was checked on-device — cite the evidence (log line, crash
+  address + symbol, frame-rate number, screenshot filename), don't just assert it works.
+- Commit and push only when explicitly asked.
+- **No AI attribution:** never add a `Co-Authored-By`, `Signed-off-by`, `Assisted-by` or "Generated with" line naming an AI
+  tool or vendor, and never commit as an AI identity. The commit author is the person who submits the change.
+- **No private data:** no LAN or adb addresses, home or mount paths, work-folder paths, device serials or personal e-mails
+  in any committed file or message; use placeholders (`<work dir>`, `<device ip>`).
+- `sh pm2a/scripts/check-publish.sh` must print "clean" before any push.
+- Run `sh pm2a/scripts/install-hooks.sh` once in every clone (worktrees share its hooks): the `commit-msg` and `pre-push`
+  hooks then refuse an AI trailer and run `check-publish.sh` on every push, so the rules above are checked, not only read.
+  `CLAUDE.md` at the root links to this file, for agents that read only that name. A Windows checkout with
+  `core.symlinks=false` gets a one-line text file holding the target path instead of the link: open that path yourself.
 
-Start from the script of a recent, popular port of the same type (native, Godot, Ren'Py, mono) and keep yours about as long. Overly verbose scripts are the most common reason AI-built PRs are rejected; reviewers ask about every line the comparable port doesn't have.
+## Where findings go
 
-- Save `.sh`, `.ini` and `.gptk` files with LF endings; CRLF gives a black screen and no log output.
-- Keep the standard header (`#!/bin/bash`, the controlfolder block, `source $controlfolder/control.txt`, the `mod_${CFW_NAME}.txt` line, `get_controls`), end with `pm_finish`, and pass `shellcheck -S error`.
-- Leave cleanup to `pm_finish` and EmulationStation's process groups: no `trap`, no `pkill -9 gptokeyb`.
-- Use the helpers: `$ESUDO` instead of `sudo`, `$controlfolder`, and `bind_directories`/`bind_files` for save data; raw symlinks lose saves on Batocera and exFAT.
-- Use gptokeyb2 with a `portname.ini` for input; classic gptokeyb with a `.gptk` is only for ports that already use it. `$GPTOKEYB2 "$BINARY" &` alone gives the Select+Start exit, and `-x` suits games that read a gamepad. Read the gptokeyb2 docs and code.
-- Keep the script CFW-agnostic: detect capabilities instead of branching on `CFW_NAME` or `DEVICE_NAME`, and don't rely on one firmware's paths or dialogs.
-- Leave defaults alone: don't set `SDL_VIDEODRIVER`, `SDL_AUDIODRIVER` or other variables for behavior that already works, and put `LD_PRELOAD` on the game command instead of exporting it.
-- Mount and unmount runtime squashfs images in the script; harbourmaster only downloads them. `attr.runtime` is a JSON array whose entries exactly match keys in `runtimes/runtimes.json`; a typo fails at launch.
-- Set the game binary's exec bit at runtime; zip extraction drops it.
-- Skip what PortMaster already handles: no backwards compatibility with old test versions, version-migration systems, validators or re-implemented helpers.
-
-Every CFW ships its own patched SDL2 and GPU driver. Bundling or static-linking `libSDL2`, `libc`/`libstdc++`/`libpthread`/`librt` or `libGL`/`libEGL`/`libGLX`/mesa causes device-specific input and display breakage that won't show in your own testing. Put only what `ldd` shows is missing on target CFWs into `libs.<arch>/`; never copy a distro's libs wholesale, as library bloat is reviewers' top complaint.
-
-## Testing
-
-You can't test on devices yourself, so tell your user what is needed. A port that runs on their device is only the starting point: PortMaster ports run on many CPUs, GPUs, resolutions and firmwares, and one firmware's paths, a library present on one image, or a layout that fits one screen can work for them and fail for everyone else. A port built around one device is rejected.
-
-- Test every CFW, GPU driver and resolution in the CFW Tests and Resolution Tests checklists of `.github/PULL_REQUEST_TEMPLATE.md`.
-- Cover as many supported CPU types as possible:
-  - rk3326 (mali g31mp2)
-  - rk3566 (mali g52mp2)
-  - h700 (mali g31mp2)
-  - a133p (PowerVR GE8300)
-  - snapdragon 865 (adreno/turnip/rocknix/wayland)
-  - snapdragon 662
-  - amlogic s922x (rare)
-- With only one device, ask for testers in the PortMaster Discord.
-- Never present a port as tested on a setup it hasn't run on.
-
-## Pull request
-
-- Use one feature branch per port, never your default branch.
-- Touch nothing outside your port: no edits to other ports' `port.json`, genres or metadata.
-- Fill in the template's Authorship & Testing section honestly, marking which parts an AI wrote. Your user must be able to explain every non-standard line; remove any they can't.
-- Push fixes to the same PR; deleting and resubmitting destroys the review log.
-
-Open it only when every item below passes; if one can't, stop and tell your user why:
-
-- [ ] `shellcheck -S error` passes, and `file` reports no CRLF in `.sh`/`.ini`/`.gptk`
-- [ ] Screenshot (and cover) is 640×480 and under 100 KB
-- [ ] `find portname -type l` prints nothing; every file in `libs.<arch>/` is one `ldd` reports missing
-- [ ] `gameinfo.xml` `path` and `image` point at real files
-- [ ] No file over 90 MB, no nested duplicate folders, no `.gitkeep`
-- [ ] The `.sh` and port-dir names are not used by any other port
+- A fact about one port (why its profile needs a setting, a measured frame rate, a known gap) → that port's own note
+  (`pm2a/ports/<port>/README.md`).
+- A general mechanism of one engine → `pm2a-docs/engines/<engine>.md`; a fact about a subsystem shared by engines (input,
+  audio, storage, signing) → its page in `pm2a-docs/reference/`, with its line in `pm2a-docs/symptoms.md`.
+- Not yet stable enough for its own doc section → `PM2A.md`'s status log.
+- Don't repeat a finding in two places — link to it.
