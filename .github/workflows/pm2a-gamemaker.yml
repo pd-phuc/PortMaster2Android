@@ -1,0 +1,68 @@
+# PM2A: the GameMaker engine's checks (CONTRIBUTING.md, "Testing"): the packer's unit tests, and the app shell built into a
+# debug APK on its own, with no port in it (no runner, no game data: nothing of a game is built or uploaded here).
+name: pm2a-gamemaker
+
+on:
+  pull_request:
+    paths:
+      - 'pm2a/**'
+      - '.github/workflows/pm2a-gamemaker.yml'
+  push:
+    branches: [dev]
+    paths:
+      - 'pm2a/**'
+      - '.github/workflows/pm2a-gamemaker.yml'
+
+permissions:
+  contents: read
+
+concurrency:
+  group: pm2a-gamemaker-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  tests:
+    name: Packer unit tests
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          sparse-checkout: |
+            pm2a
+            pm2a-docs
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - run: python3 -m unittest discover -s pm2a -t . -v
+
+  shell:
+    name: App shell builds
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          sparse-checkout: |
+            pm2a
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+      - uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: '8.11.1'
+      - name: NDK and CMake
+        run: |
+          yes | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" --install "ndk;27.2.12479018" "cmake;3.22.1" "platforms;android-35" "build-tools;35.0.0" > /dev/null
+      - name: Build the shell
+        run: gradle -p pm2a/engines/gamemaker/android assembleDebug --stacktrace --no-daemon
+      - name: What the APK holds
+        run: unzip -lv pm2a/engines/gamemaker/android/app/build/outputs/apk/debug/app-debug.apk
+      - uses: actions/upload-artifact@v4
+        with:
+          name: pm2a-gamemaker-shell-debug
+          path: |
+            pm2a/engines/gamemaker/android/app/build/outputs/apk/debug/app-debug.apk
+            pm2a/engines/gamemaker/android/app/build/intermediates/merged_native_libs/debug/**/libpm2a_gm.so
+          retention-days: 14
