@@ -1,22 +1,22 @@
-## PortMaster
+## PortMaster2Android
 
-PortMaster installs, updates and manages ports on Linux handhelds. It runs on AmberELEC, ArkOS, dArkOS, ROCKNIX, muOS, Knulli, UnofficialOS and other custom firmwares (CFWs).
+PortMaster2Android turns [PortMaster](https://portmaster.games/) ports into native Android apps (APKs), one engine at a time,
+starting with GameMaker, then Godot and LÖVE. It runs a port's engine on Android directly, not through a Linux layer.
 
-PortMaster never installs or upgrades OS libraries. A port that needs a library the CFW doesn't ship keeps it in its own folder and uses it only while it runs.
+Supported devices are named here with the first release.
 
-To learn more visit [portmaster.games](https://portmaster.games/).
+It ships tools, not games: you build an APK from your own copy of a port and its game files.
 
 ## This repository
 
-This repo holds every PortMaster port (1500+), unzipped, one folder per port under `ports/`. Unzipped ports make every change visible in the diff, make scripts easy to review, and let porters learn from each other's ports. The release system rebuilds the zip only for ports that changed.
+This repository is a fork of [PortMaster-New](https://github.com/PortsMaster/PortMaster-New), the PortMaster port library,
+which stays under `ports/` and `runtimes/` as PortMaster ships it. PortMaster and its ports are the work of the PortMaster
+team and the porters credited in each port; see [LICENSE](LICENSE) and each port's own license files.
+
+This project's own code is in `pm2a/`, its docs in `pm2a-docs/`, and its status in [PM2A.md](PM2A.md).
 
 ## Contributing
 
-Want to add or update a port? Read [CONTRIBUTING.md](CONTRIBUTING.md): what we accept, how to submit a PR, and the files every port needs.
+Read [CONTRIBUTING.md](CONTRIBUTING.md) first. Using an AI assistant? Point it at [AGENTS.md](AGENTS.md).
 
-- [What may be ported](CONTRIBUTING.md#what-may-be-ported)
-- [Packaging guide](https://portmaster.games/contribute/porting/packaging/)
-- [Script templates](https://portmaster.games/contribute/porting/script-templates/)
-- [PortMaster Discord](https://discord.gg/eqjK6yNQS4)
-
-Using an AI assistant? Point it at [AGENTS.md](AGENTS.md).
+This project is not part of PortMaster. Please don't report problems with it to the PortMaster team.
