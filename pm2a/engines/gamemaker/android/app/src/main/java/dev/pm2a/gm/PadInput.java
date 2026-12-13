@@ -17,6 +17,12 @@ interface PadInput {
     /** Stick, trigger or hat movement of a pad this follows: true if it was taken. UI thread. */
     boolean onMotion(MotionEvent event);
 
+    /** The Android device id of the runner's pad number `pad`, VIRTUAL_ID for the on-screen controller, -1 for none. */
+    int deviceAt(int pad);
+
+    /** Android's id for the on-screen controller, which no real device has. */
+    int VIRTUAL_ID = 0x7000;
+
     /** The on-screen controller (VirtualPad) came or went, as one more pad. UI thread. */
     void virtualConnected(boolean connected);
 

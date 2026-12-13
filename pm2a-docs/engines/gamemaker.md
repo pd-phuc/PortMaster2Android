@@ -53,7 +53,18 @@ Android the system linker loads it as it is.
   `GamepadButtonValues` (16 values in GML order, `gp_face1` .. `gp_padr`), `GamepadAxesValues` (left x/y, right x/y)
   and `GamepadGMLMapping`. Up to 4 pads, in the order they connect. Triggers past half way and the hat press the
   matching buttons. The `.gptk` keys work here too.
-- Only physical controllers: there is no on-screen pad. Touch goes to the runner as touch.
+- **Touch controls** (`VirtualPad.java`, menu in `PadMenu.java`), drawn over the game in the way of emulator apps
+  (RetroArch, PPSSPP, Dolphin, Lemuroid): d-pad or analog stick, A/B/X/Y, L1/L2/R1/R2, Select/Start and a small menu
+  button at the top. A finger slides from button to button; between two face buttons it holds both; the d-pad has
+  diagonals. Touches that start away from the controls go to the game as touch. The controls start hidden when a
+  controller is connected, hide when one is used, and come back at the next touch. The menu sets opacity, size,
+  vibration and d-pad or stick, edits the layout by dragging (kept per app), and quits the game; the game is paused
+  while it is open.
+  For a port that takes gamepads the controls are one more pad, after any real pad: on 2.3+ runners reported as an
+  Xbox 360 pad (vendor 045e, product 028e; d-pad as a hat, L2/R2 as trigger axes), on older runners a polled slot.
+  For a port with `disable_controller`, only the buttons its `.gptk` gives a key are shown, and they press those keys.
+  `src/test/.../TouchControlsScreens.java` draws them in their main states to PNGs on the JVM (Robolectric), which CI
+  keeps as the `pm2a-gamemaker-touch-controls` artifact.
 - **gmloader.json options**: `disable_controller`, `disable_joystick` (axes read as 0), `disable_depth` (calls
   `surface_depth_disable(true)` before the game starts) and `disable_extensions` (`Extension_Load` returns at once)
   behave as in gmloader. `show_cursor` and `disable_texhack` concern gmloader on Linux only.
@@ -113,6 +124,8 @@ These are marked in the code too. Each needs a device run before anything is cal
 - Old runners: `GamepadGMLMapping(slot, constant)` returning the button index for `gp_face1`.. and the axis index for
   `gp_axislh`..; the button and axis order in the polled arrays. `registerGamepadConnected` is not called: the
   runner seems to poll `GamepadsCount` / `GamepadConnected` instead.
+- Touch controls on 2.3+ runners: that the runner finds an SDL mapping for the made-up Xbox 360 pad, and accepts its
+  device id (0x7000, which no real device has).
 - Replacing the JNIEnv function table: ART may restore its own table (CheckJNI toggles); the shim then stops answering
   missing callbacks on that thread.
 

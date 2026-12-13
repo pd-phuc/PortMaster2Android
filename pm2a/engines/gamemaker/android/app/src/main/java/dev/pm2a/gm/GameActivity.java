@@ -31,6 +31,7 @@ public final class GameActivity extends Activity implements SurfaceHolder.Callba
     private boolean padsWanted;  // the port takes gamepads (no disable_controller)
     private VirtualPad touchPad;
     private boolean menuOpen;
+    private Rumble rumble;  // null with gmloader.json disable_rumble
     // The left_analog_* keys held by the physical sticks and by the on-screen stick.
     private final StickKeys physicalStick = new StickKeys();
     private final StickKeys touchStick = new StickKeys();
@@ -65,6 +66,11 @@ public final class GameActivity extends Activity implements SurfaceHolder.Callba
                 PortConfig.osType(getAssets()), PortConfig.gmloaderFlag(getAssets(), "disable_depth", false),
                 PortConfig.gmloaderFlag(getAssets(), "disable_extensions", false));
         // As gmloader: disable_controller keeps pads away from the game (the .gptk keys still work).
+        if (!PortConfig.gmloaderFlag(getAssets(), "disable_rumble", false)) {
+            rumble = new Rumble(this, PortConfig.gmloaderNumber(getAssets(), "rumble_scale", 1.0));
+            Runner.setVibrationListener(rumble);
+            renderThread.setTakeVibration(true);
+        }
         if (padsWanted) {
             InputManager im = (InputManager) getSystemService(INPUT_SERVICE);
             boolean noJoystick = PortConfig.gmloaderFlag(getAssets(), "disable_joystick", false);
@@ -74,6 +80,7 @@ public final class GameActivity extends Activity implements SurfaceHolder.Callba
                         : new LegacyGamepads(im, noJoystick);
                 runOnUiThread(() -> {
                     gamepads = pads;
+                    if (rumble != null) rumble.setPads(pads);
                     pads.start();
                     if (touchPad.isPadShown()) pads.virtualConnected(true);
                 });
@@ -108,6 +115,7 @@ public final class GameActivity extends Activity implements SurfaceHolder.Callba
     protected void onPause() {
         super.onPause();
         touchPad.releaseAll();
+        if (rumble != null) rumble.stopAll();
         renderThread.setPaused(true);
     }
 

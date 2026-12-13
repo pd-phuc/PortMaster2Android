@@ -45,11 +45,10 @@ SYSTEM_LIBS = {
 }
 # gmloader.json settings. The app shell applies these (assets/pm2a/port.json carries them to it):
 GMLOADER_APPLIED = {"save_dir", "apk_path", "force_platform", "disable_controller", "disable_joystick", "disable_depth",
-                    "disable_extensions"}
+                    "disable_extensions", "disable_rumble", "rumble_scale"}
 # These only matter to gmloader on Linux: a mouse cursor over the game, and its PNG texture loader.
 GMLOADER_LINUX_ONLY = {"show_cursor", "disable_texhack"}
 # Rumble is not done yet in the app shell.
-GMLOADER_NOT_YET = {"disable_rumble", "rumble_scale"}
 # gmloader.json force_platform -> os_type, as gmloader-next's libyoyo.h has them. The app shell forces it (os_type.cpp).
 OS_TYPES = {
     "os_unknown": -1, "os_windows": 0, "os_macosx": 1, "os_ios": 3, "os_android": 4, "os_linux": 6, "os_psvita": 12,
@@ -120,9 +119,7 @@ def plan_port(port, game_dir, config_path=None):
         raise PackError(f"{config_path}: apk_path {config.get('apk_path')!r} is not a file here")
 
     for key, value in sorted(config.items()):
-        if key in GMLOADER_NOT_YET and value not in (True, 0, 0.0):
-            plan.notes.append(f"gmloader.json sets {key} = {value!r}; the app shell has no rumble yet")
-        elif key not in GMLOADER_APPLIED | GMLOADER_LINUX_ONLY | GMLOADER_NOT_YET:
+        if key not in GMLOADER_APPLIED | GMLOADER_LINUX_ONLY:
             plan.notes.append(f"gmloader.json sets {key} = {value!r}, which the packer does not know")
 
     with zipfile.ZipFile(archive) as z:

@@ -46,11 +46,37 @@ final class Gamepads implements InputManager.InputDeviceListener, PadInput {
     // one: axes X, Y, Z, RZ, LTRIGGER, RTRIGGER, one hat for the d-pad, and its button mask, so the runner's SDL
     // mapping database knows it. GUESS: that the runner finds the mapping from these values, and that a device id
     // no real device has (Android numbers devices from 1 upward) is fine to it.
-    static final int VIRTUAL_ID = 0x7000;
     private static final int VIRTUAL_AXES = 6;
     private static final int VIRTUAL_MASK = 1 | 1 << 1 | 1 << 2 | 1 << 3 | 1 << 4 | 1 << 6 | 1 << 7 | 1 << 8 | 1 << 9
             | 1 << 10;
     private boolean virtualOn;
+    // The runner's pad numbers, as this class guesses it gives them: the lowest free number, in the order pads are
+    // announced (GUESS). Android device id per number, -1 when free.
+    private final int[] numbers = newNumbers();
+
+    private static int[] newNumbers() {
+        int[] n = new int[12];
+        java.util.Arrays.fill(n, -1);
+        return n;
+    }
+
+    private void takeNumber(int deviceId) {
+        for (int i = 0; i < numbers.length; i++) {
+            if (numbers[i] == -1) {
+                numbers[i] = deviceId;
+                return;
+            }
+        }
+    }
+
+    private void freeNumber(int deviceId) {
+        for (int i = 0; i < numbers.length; i++) if (numbers[i] == deviceId) numbers[i] = -1;
+    }
+
+    @Override
+    public int deviceAt(int pad) {
+        return pad >= 0 && pad < numbers.length ? numbers[pad] : -1;
+    }
     private int virtualHat;  // bit 0 up, 1 down, 2 left, 3 right
 
     Gamepads(InputManager inputManager, RenderThread renderThread, boolean joystickDisabled) {
@@ -101,6 +127,7 @@ final class Gamepads implements InputManager.InputDeviceListener, PadInput {
         if (virtual) virtualConnected(false);
         Pad pad = new Pad(deviceId, axes, hasHat);
         pads.put(deviceId, pad);
+        takeNumber(deviceId);
         String name = device.getName();
         String descriptor = device.getDescriptor();
         int vendor = device.getVendorId();
@@ -120,6 +147,7 @@ final class Gamepads implements InputManager.InputDeviceListener, PadInput {
     public void onInputDeviceRemoved(int deviceId) {
         if (pads.get(deviceId) == null) return;
         pads.remove(deviceId);
+        freeNumber(deviceId);
         renderThread.post(() -> {
             Runner.nativeGamepadRemoved(deviceId);
             Runner.nativeGamepadsChanged();
@@ -166,6 +194,8 @@ final class Gamepads implements InputManager.InputDeviceListener, PadInput {
     public void virtualConnected(boolean connected) {
         if (connected == virtualOn) return;
         virtualOn = connected;
+        if (connected) takeNumber(VIRTUAL_ID);
+        else freeNumber(VIRTUAL_ID);
         virtualHat = 0;
         renderThread.post(() -> {
             if (connected) {
