@@ -66,6 +66,10 @@ final class PadMenu {
             dialog[0].dismiss();
         });
         addButton(row, "Reset layout", pad::resetLayout);
+        right.addView(row);
+        // Quitting gets a row of its own, away from the layout buttons.
+        row = new LinearLayout(activity);
+        row.setGravity(Gravity.CENTER_VERTICAL);
         addButton(row, "Quit game", () -> {
             dialog[0].dismiss();
             host.onQuit();
