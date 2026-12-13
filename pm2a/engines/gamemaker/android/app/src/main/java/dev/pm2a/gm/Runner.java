@@ -35,6 +35,17 @@ public final class Runner {
     static native boolean nativeCanFlip();
     static native void nativeKey(int type, int keyCode, int keyChar, int source);
     static native void nativeTouch(int type, int index, float x, float y);
+    /** True when the runner takes gamepads natively (onGPDeviceAdded and friends); valid after nativeLoad. */
+    static native boolean nativeHasGamepads();
+    static native void nativeGamepadAdded(int deviceId, String name, String descriptor, int vendorId, int productId,
+            int axisCount, int hatCount, int buttonMask);
+    static native void nativeGamepadRemoved(int deviceId);
+    static native void nativeGamepadsChanged();
+    static native void nativeGamepadButton(int deviceId, int keyCode, boolean down);
+    static native void nativeGamepadAxis(int deviceId, int axis, float value);
+    static native void nativeGamepadHat(int deviceId, int hat, float x, float y);
+    /** gmloader.json disable_depth and disable_extensions; call after nativeLoad, before nativeStartup. */
+    static native void nativeApplyOptions(boolean disableDepth, boolean disableExtensions);
     static native void nativePause();
     static native void nativeResume();
     public static native int nativeCreateVersionDSMap(int sdkInt, String release, String model, String device,

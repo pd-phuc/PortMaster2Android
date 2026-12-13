@@ -61,6 +61,18 @@ final class Controls {
         return to == null ? keyCode : to;
     }
 
+    /** The key the map names for this button, or KEYCODE_UNKNOWN when it names none. */
+    int mapped(int keyCode) {
+        Integer to = keys.get(keyCode);
+        return to == null ? KeyEvent.KEYCODE_UNKNOWN : to;
+    }
+
+    /** True when the map names keys for the left stick (left_analog_*). */
+    boolean hasAnalogKeys() {
+        for (int code : analog.values()) if (code != KeyEvent.KEYCODE_UNKNOWN) return true;
+        return false;
+    }
+
     /** The key code a stick direction presses, or the matching d-pad key when the map does not name one. */
     int analog(String direction) {
         Integer to = analog.get(direction);

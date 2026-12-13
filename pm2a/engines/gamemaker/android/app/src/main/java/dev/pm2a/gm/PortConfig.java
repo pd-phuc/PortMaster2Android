@@ -29,6 +29,16 @@ final class PortConfig {
         }
     }
 
+    /** A boolean from gmloader.json as the port ships it (assets/pm2a/port.json, "gmloader"). */
+    static boolean gmloaderFlag(AssetManager assets, String name, boolean fallback) {
+        try {
+            JSONObject gmloader = read(assets, "pm2a/port.json").optJSONObject("gmloader");
+            return gmloader == null ? fallback : gmloader.optBoolean(name, fallback);
+        } catch (IOException | JSONException e) {
+            return fallback;
+        }
+    }
+
     static double osType(AssetManager assets) {
         try {
             JSONObject port = read(assets, "pm2a/port.json");
