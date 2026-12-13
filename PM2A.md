@@ -40,6 +40,7 @@ Counted from the ports' launch scripts (first match per port), 2026-12-13:
 
 | Date | Entry |
 |---|---|
+| 2026-12-13 | GameMaker, first version: one app shell for every gmloader port (`pm2a/engines/gamemaker/android`) and a packer that fills it from a port folder (`pm2a/engines/gamemaker/packer`). The shell loads the port's own Android runner (`libyoyo.so`) with the system linker, gives it a `RunnerJNILib` Java class and a JNI shim for the callbacks it lacks, forces `os_type` as gmloader does, and maps the `.gptk` to the device's buttons. Packer unit tests pass; packed Super Crate Box, OpenDefender and Spelunky. Not yet built into an APK nor run on a device: see `pm2a-docs/engines/gamemaker.md`, "Guesses not yet checked". |
 | 2026-12-13 | License: this project's own code is GPL-3.0-or-later (`pm2a/LICENSE`), compatible with gmloader (droidports, GPLv3) which the GameMaker app shell will build on. PortMaster's files keep its MIT license. |
 | 2026-12-13 | Rules added: AGENTS.md, CONTRIBUTING.md, the publishing checks and hooks, the PR template, the protected files. Work happens on `dev`; `main` stays at the PortMaster import until the first release. |
 | 2026-12-13 | Forked from PortMaster-New. Surveyed the library by engine (table above). |

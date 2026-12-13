@@ -1,0 +1,10 @@
+back = esc
+start = enter
+a = z
+b = x
+x = \"
+up = up
+left_analog_up = w
+right_analog_up = \"
+mouse_scale = 512
+l1 = mouse_left
