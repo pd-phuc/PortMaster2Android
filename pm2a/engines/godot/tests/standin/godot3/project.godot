@@ -1,0 +1,7 @@
+; A stand-in game for the Godot packer's end-to-end check (CI exports it to a .pck with Godot's own headless editor).
+config_version=4
+
+[application]
+
+config/name="PM2A Godot 3 stand-in"
+run/main_scene="res://main.tscn"

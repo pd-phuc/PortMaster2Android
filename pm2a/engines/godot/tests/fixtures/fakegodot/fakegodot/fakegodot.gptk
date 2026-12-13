@@ -1,0 +1,10 @@
+back = esc
+start = enter
+a = x
+b = z
+up = up
+down = down
+left = left
+right = right
+left_analog_up = w
+mouse_slow = 0.5
