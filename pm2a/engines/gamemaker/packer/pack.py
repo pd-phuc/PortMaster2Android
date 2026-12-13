@@ -9,7 +9,7 @@ run the port's patch step first where it has one, see pm2a-docs/engines/gamemake
 
 What it does: it reads gmloader.json for the runner archive (apk_path, usually <name>.port), takes the runner's
 libraries (lib/arm64-v8a/*.so) and the game's files (assets/...) out of it, copies the app shell
-(pm2a/engines/gamemaker/android) to the output folder, puts the libraries in app/src/main/jniLibs/arm64-v8a and the
+(pm2a/engines/gamemaker/android, with the shared input library) to the output folder, puts the libraries in app/src/main/jniLibs/arm64-v8a and the
 files in app/src/main/assets, turns the port's .gptk into assets/pm2a/controls.json, and writes app/pm2a.properties
 (application id, label, the extensions to store uncompressed). With --build it then runs Gradle (assembleDebug).
 
@@ -26,7 +26,7 @@ import sys
 import zipfile
 from pathlib import Path
 
-from pm2a.common import gptk
+from pm2a.common import appshell, gptk
 from pm2a.common.portinfo import read_port
 from pm2a.engines.gamemaker.packer import prepare as prep
 
@@ -191,9 +191,7 @@ def write_project(port, plan, out):
     out = Path(out)
     if out.exists() and any(out.iterdir()):
         raise PackError(f"{out} is not empty; give a new folder (or delete it first)")
-    shutil.copytree(SHELL_DIR, out, ignore=shutil.ignore_patterns("build", ".gradle", ".cxx", "local.properties",
-                                                                  "pm2a.properties", "jniLibs", "test"),
-                    dirs_exist_ok=True)
+    appshell.copy_shell(SHELL_DIR, out, ignore=("pm2a.properties", "jniLibs", "test"))
     libs = out / "app/src/main/jniLibs" / ABI
     libs.mkdir(parents=True)
     for name, data in sorted(plan.libs.items()):
