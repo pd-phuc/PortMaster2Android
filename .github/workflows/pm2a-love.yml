@@ -1,0 +1,104 @@
+# PM2A: the LÖVE engine's checks (CONTRIBUTING.md, "Testing"). The packer's unit tests run in pm2a-gamemaker.yml's
+# job, which runs every test under pm2a/. Here: the packer on a real Ready-to-Run port from the library (packed only,
+# not built, and nothing of it is uploaded), and the app shell built end to end around the made-up test port
+# (tests/fixtures/fakelove, a LÖVE program that shows the input that reaches it), whose APK is kept as an artifact.
+name: pm2a-love
+
+on:
+  pull_request:
+    paths:
+      - 'pm2a/**'
+      - '.github/workflows/pm2a-love.yml'
+  push:
+    branches: [dev]
+    paths:
+      - 'pm2a/**'
+      - '.github/workflows/pm2a-love.yml'
+
+permissions:
+  contents: read
+
+concurrency:
+  group: pm2a-love-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  LOVE_ANDROID_TAG: '11.5a'
+  NDK_VERSION: '25.2.9519653'
+
+jobs:
+  pack-real-port:
+    name: Packer on a library port
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          filter: blob:none
+          sparse-checkout: |
+            pm2a
+            ports/mrrescue
+            ports/snowmanstack
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Pack Mr. Rescue and Snowman Stack (Ready to Run)
+        run: |
+          for port in mrrescue snowmanstack; do
+            python3 -m pm2a.engines.love.packer.pack "ports/$port" "$RUNNER_TEMP/pack/$port"
+            test -s "$RUNNER_TEMP/pack/$port/app/src/main/assets/game.love"
+            cat "$RUNNER_TEMP/pack/$port/app/src/main/assets/pm2a/port.json"
+          done
+
+  app:
+    name: App shell builds (test port)
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          sparse-checkout: |
+            pm2a
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+      - uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: '8.11.1'
+      - name: NDK
+        run: |
+          yes | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" --install "ndk;$NDK_VERSION" "platforms;android-35" "build-tools;35.0.0" > /dev/null
+      - uses: actions/cache@v4
+        with:
+          path: ${{ runner.temp }}/love-android
+          key: love-android-${{ env.LOVE_ANDROID_TAG }}
+      - name: love-android sources
+        run: sh pm2a/engines/love/android/fetch-love-android.sh "$RUNNER_TEMP/love-android"
+      - name: Pack the test port
+        run: |
+          python3 -m pm2a.engines.love.packer.pack pm2a/engines/love/tests/fixtures/fakelove build/fakelove \
+            --love-android "$RUNNER_TEMP/love-android"
+      - name: Build its APK
+        run: gradle -p build/fakelove assembleDebug --stacktrace --no-daemon
+      - name: What the APK holds
+        run: |
+          apk=build/fakelove/app/build/outputs/apk/debug/app-debug.apk
+          unzip -lv "$apk"
+          for f in lib/arm64-v8a/liblove.so lib/arm64-v8a/libc++_shared.so lib/arm64-v8a/libopenal.so \
+                   lib/arm64-v8a/libmpg123.so assets/game.love assets/pm2a/controls.json assets/pm2a/port.json \
+                   assets/THIRD_PARTY_LICENSES.txt classes.dex; do
+            unzip -l "$apk" "$f" > /dev/null || { echo "missing in the APK: $f"; exit 1; }
+          done
+          unzip -lv "$apk" assets/game.love | grep -q ' Stored ' || { echo "assets/game.love is compressed"; exit 1; }
+          "$ANDROID_HOME/build-tools/35.0.0/aapt2" dump badging "$apk" | grep -E "^(package|launchable-activity|sdkVersion|targetSdkVersion)"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: pm2a-love-test-port-debug
+          path: build/fakelove/app/build/outputs/apk/debug/app-debug.apk
+          retention-days: 14
+      - uses: actions/upload-artifact@v4
+        with:
+          name: pm2a-love-symbols
+          path: build/fakelove/love/build/intermediates/ndkBuild/debug/obj/local/arm64-v8a/*.so
+          retention-days: 14
