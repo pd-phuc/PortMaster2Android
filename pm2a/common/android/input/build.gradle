@@ -1,0 +1,58 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+//
+// The input every engine's app shell shares: the on-screen controller (TouchControls, drawn over the game, with its
+// layout editor and menu) and the port's gptokeyb map (Controls, read from assets/pm2a/controls.json). An app shell
+// includes it from its settings.gradle as ":pm2a-input" and implements TouchInput.Listener to pass the controller's
+// buttons, sticks and touches to its engine. Its assets (THIRD_PARTY_LICENSES.txt) are merged into each app.
+plugins {
+    id "com.android.library"
+}
+
+android {
+    namespace "dev.pm2a.input"
+    compileSdk 35
+
+    defaultConfig {
+        minSdk 24
+    }
+
+    compileOptions {
+        sourceCompatibility JavaVersion.VERSION_17
+        targetCompatibility JavaVersion.VERSION_17
+    }
+
+    // src/test draws the touch controls on the JVM (Robolectric's native graphics) and saves PNGs of them to
+    // build/touch-controls, so their look can be checked without a device.
+    testOptions {
+        unitTests {
+            includeAndroidResources = true
+            all {
+                systemProperty "pm2a.screens", "${buildDir}/touch-controls"
+                // Robolectric's Android jar comes through Gradle (cached, retried) rather than its own download.
+                dependsOn "robolectricJars"
+                testLogging {
+                    exceptionFormat "full"
+                    showStandardStreams true
+                }
+                systemProperty "robolectric.offline", "true"
+                systemProperty "robolectric.dependency.dir", "${buildDir}/robolectric-jars"
+            }
+        }
+    }
+}
+
+configurations {
+    robolectricSdk { transitive = false }
+}
+
+tasks.register("robolectricJars", Copy) {
+    from configurations.robolectricSdk
+    into "${buildDir}/robolectric-jars"
+}
+
+dependencies {
+    // Android 15 (sdk 35), as Robolectric 4.14.1 names it (DefaultSdkProvider).
+    robolectricSdk "org.robolectric:android-all-instrumented:15-robolectric-12650502-i7"
+    testImplementation "junit:junit:4.13.2"
+    testImplementation "org.robolectric:robolectric:4.14.1"
+}

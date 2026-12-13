@@ -11,6 +11,7 @@ directly, not through a Linux layer. This file is the code map and the day-by-da
 |---|---|---|
 | `ports/`, `runtimes/`, `tools/` | PortMaster's port library (1,544 ports, unzipped), its runtimes index and its release tools, as PortMaster ships them | PortMaster upstream, read-only here |
 | `pm2a/common/` | Shared Python: `port.json` and launch-script reading, `gptokeyb` to Android input, APK signing and checks | this project |
+| `pm2a/common/android/input/` | Shared Android library (Gradle `:pm2a-input`): the on-screen controller and the `.gptk` key map, used by every engine's app shell | this project |
 | `pm2a/engines/<engine>/` | One engine's packer, app shell and tests | this project |
 | `pm2a/ports/<port>/` | One port's profile and note | this project |
 | `pm2a/scripts/` | `check-publish.sh`, `install-hooks.sh`; later `pr_ready.py` and the device smoke run | this project |
