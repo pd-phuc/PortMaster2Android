@@ -70,6 +70,10 @@ android {
                 systemProperty "pm2a.screens", "${buildDir}/touch-controls"
                 // Robolectric's Android jar comes through Gradle (cached, retried) rather than its own download.
                 dependsOn "robolectricJars"
+                testLogging {
+                    exceptionFormat "full"
+                    showStandardStreams true
+                }
                 systemProperty "robolectric.offline", "true"
                 systemProperty "robolectric.dependency.dir", "${buildDir}/robolectric-jars"
             }
