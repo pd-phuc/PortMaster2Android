@@ -29,6 +29,6 @@ interface PadInput {
     /** A button of the on-screen controller: an Android key code (KEYCODE_BUTTON_*, KEYCODE_DPAD_*). UI thread. */
     void virtualButton(int keyCode, boolean down);
 
-    /** The on-screen controller's stick, x and y in -1..1. UI thread. */
-    void virtualStick(float x, float y);
+    /** An on-screen stick (0 left, 1 right), x and y in -1..1. UI thread. */
+    void virtualStick(int stick, float x, float y);
 }

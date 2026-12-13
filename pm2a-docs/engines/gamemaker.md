@@ -53,16 +53,22 @@ Android the system linker loads it as it is.
   `GamepadButtonValues` (16 values in GML order, `gp_face1` .. `gp_padr`), `GamepadAxesValues` (left x/y, right x/y)
   and `GamepadGMLMapping`. Up to 4 pads, in the order they connect. Triggers past half way and the hat press the
   matching buttons. The `.gptk` keys work here too.
-- **Touch controls** (`VirtualPad.java`, menu in `PadMenu.java`), drawn over the game in the way of emulator apps
-  (RetroArch, PPSSPP, Dolphin, Lemuroid): d-pad or analog stick, A/B/X/Y, L1/L2/R1/R2, Select/Start and a small menu
-  button at the top. A finger slides from button to button; between two face buttons it holds both; the d-pad has
-  diagonals. Touches that start away from the controls go to the game as touch. The controls start hidden when a
-  controller is connected, hide when one is used, and come back at the next touch. The menu sets opacity, size,
-  vibration and d-pad or stick, edits the layout by dragging (kept per app), and quits the game; the game is paused
-  while it is open.
-  For a port that takes gamepads the controls are one more pad, after any real pad: on 2.3+ runners reported as an
-  Xbox 360 pad (vendor 045e, product 028e; d-pad as a hat, L2/R2 as trigger axes), on older runners a polled slot.
-  For a port with `disable_controller`, only the buttons its `.gptk` gives a key are shown, and they press those keys.
+- **Touch controls** (`TouchControls.java` draws them and runs the layout editor, `TouchInput.java` decides what each
+  touch drives, the layout model in `dev/pm2a/gm/touch/`, the menu in `PadMenu.java`): the same full pad for every game:
+  left and right sticks, the d-pad, A/B/X/Y in Xbox order (A bottom, B right, X left, Y top), L1/L2/R1/R2, Select and
+  Start; no L3/R3 by default (a button of the player's own can press them). Places are fractions of the view, sizes in
+  physical units (1/135 inch); on a tall landscape screen the default keeps to the bottom 380 units. A small button at
+  the top centre shows or hides them; holding it opens the menu (Show Auto/On/Off, opacity, size, the tick on press,
+  the layout editor, quit; the game is paused while it is open). The editor moves, resizes, hides and recolours each
+  control, adds buttons that press one or more pad buttons, sets each stick Fixed/Floating/Hidden/Swipe and the d-pad
+  round or cross, with undo and a grid; the layout is kept per screen shape, for all games or for this game only.
+  A finger slides from button to button; between two face buttons it holds both; the d-pad has diagonals. Touches on no
+  control go to the game as touch (the whole view: the runner letterboxes the game itself). In Auto the controls hide
+  when a controller is used and come back when the last one disconnects or at the next touch.
+  For a port that takes gamepads they are one more pad, after any real pad: on 2.3+ runners reported as an Xbox 360 pad
+  (vendor 045e, product 028e; d-pad as a hat, L2/R2 as trigger axes, right stick on Z/RZ), on older runners a polled
+  slot. For a port with `disable_controller` each button presses the key its `.gptk` gives it, and the left stick its
+  `left_analog_*` keys.
   `src/test/.../TouchControlsScreens.java` draws them in their main states to PNGs on the JVM (Robolectric), which CI
   keeps as the `pm2a-gamemaker-touch-controls` artifact.
 - **Rumble** (`Rumble.java`): the runner's `F_GamepadSetVibration` does nothing for a gamepad on Android, so, as

@@ -18,19 +18,20 @@ import android.widget.FrameLayout;
 
 import com.yoyogames.runner.RunnerJNILib;
 
-import java.util.HashSet;
-import java.util.Set;
 
 /** One activity: a full-screen surface the runner draws to, and the device's buttons, sticks and touch. */
-public final class GameActivity extends Activity implements SurfaceHolder.Callback, VirtualPad.Listener, PadMenu.Host {
+public final class GameActivity extends Activity implements SurfaceHolder.Callback, TouchInput.Listener, PadMenu.Host,
+        InputManager.InputDeviceListener {
     private static final float STICK_THRESHOLD = 0.5f;
 
     private RenderThread renderThread;
     private Controls controls;
     private PadInput gamepads;  // null until the runner started, and when the port takes no pads
     private boolean padsWanted;  // the port takes gamepads (no disable_controller)
-    private VirtualPad touchPad;
+    private TouchInput touchInput;
+    private TouchControls touchPad;
     private boolean menuOpen;
+    private android.app.AlertDialog menu;
     private Rumble rumble;  // null with gmloader.json disable_rumble
     // The left_analog_* keys held by the physical sticks and by the on-screen stick.
     private final StickKeys physicalStick = new StickKeys();
@@ -52,13 +53,22 @@ public final class GameActivity extends Activity implements SurfaceHolder.Callba
         view.getHolder().addCallback(this);
         view.setFocusable(true);
         view.setFocusableInTouchMode(true);
-        touchPad = new VirtualPad(this, this, padsWanted ? null : usefulButtons());
+        touchInput = new TouchInput(this);
+        touchPad = new TouchControls(this, touchInput);
+        touchPad.setGame(titleId());
+        touchPad.setPicture(true, PictureFit.SIZE_MAX);  // the runner letterboxes the game itself: the whole view is its touchscreen
+        touchPad.openSettings = this::onPadMenu;
+        touchPad.onHome = this::onPadMenu;
+        touchPad.onSwitch = this::onPadShown;
+        touchPad.onEditStart = () -> { if (menu != null) menu.setOnDismissListener(null); if (menu != null) menu.dismiss(); menu = null; };
+        touchPad.onEditEnd = this::onMenuClosed;
+        touchPad.setMode(TouchControls.mode(this, titleId()));
         FrameLayout root = new FrameLayout(this);
         root.addView(view);
         root.addView(touchPad);
         setContentView(root);
         view.requestFocus();
-        if (physicalPadConnected()) touchPad.setPadShown(false);
+        ((InputManager) getSystemService(INPUT_SERVICE)).registerInputDeviceListener(this, null);
 
         String saveDir = getFilesDir().getAbsolutePath() + "/saves/";
         new java.io.File(saveDir).mkdirs();
@@ -82,7 +92,7 @@ public final class GameActivity extends Activity implements SurfaceHolder.Callba
                     gamepads = pads;
                     if (rumble != null) rumble.setPads(pads);
                     pads.start();
-                    if (touchPad.isPadShown()) pads.virtualConnected(true);
+                    if (touchPad.padShown()) pads.virtualConnected(true);
                 });
             });
         }
@@ -114,7 +124,7 @@ public final class GameActivity extends Activity implements SurfaceHolder.Callba
     @Override
     protected void onPause() {
         super.onPause();
-        touchPad.releaseAll();
+        touchInput.releaseAll();
         if (rumble != null) rumble.stopAll();
         renderThread.setPaused(true);
     }
@@ -127,6 +137,7 @@ public final class GameActivity extends Activity implements SurfaceHolder.Callba
 
     @Override
     protected void onDestroy() {
+        ((InputManager) getSystemService(INPUT_SERVICE)).unregisterInputDeviceListener(this);
         if (gamepads != null) gamepads.stop();
         renderThread.quit();
         super.onDestroy();
@@ -162,7 +173,11 @@ public final class GameActivity extends Activity implements SurfaceHolder.Callba
         }
         int action = event.getAction();
         if (action != KeyEvent.ACTION_DOWN && action != KeyEvent.ACTION_UP) return true;
-        if (Gamepads.isGamepad(event.getDevice())) touchPad.onPhysicalInput();
+        if (touchPad.editing() && (code == KeyEvent.KEYCODE_BACK || code == KeyEvent.KEYCODE_BUTTON_B)) {
+            if (action == KeyEvent.ACTION_UP) touchPad.endEditLayout();  // Back closes the layout editor, keeping the layout
+            return true;
+        }
+        if (action == KeyEvent.ACTION_DOWN && Gamepads.isGamepad(event.getDevice())) touchPad.setGamepad(true);
         if (action == KeyEvent.ACTION_DOWN && event.getRepeatCount() > 0) return true;
         if (gamepads != null && gamepads.onKey(event)) {
             // The pad gets the button; a key the .gptk names for it is pressed too, as gptokeyb would.
@@ -190,7 +205,7 @@ public final class GameActivity extends Activity implements SurfaceHolder.Callba
                 || event.getAction() != MotionEvent.ACTION_MOVE) {
             return super.onGenericMotionEvent(event);
         }
-        if (Gamepads.isGamepad(event.getDevice())) touchPad.onPhysicalInput();
+        if (Gamepads.isGamepad(event.getDevice()) && pushed(event)) touchPad.setGamepad(true);
         if (gamepads != null && gamepads.onMotion(event) && !controls.hasAnalogKeys()) return true;
         // The left stick drives the port's left_analog_* keys; the hat (a d-pad reported as axes) its d-pad keys.
         int x = direction(event.getAxisValue(MotionEvent.AXIS_X));
@@ -201,6 +216,33 @@ public final class GameActivity extends Activity implements SurfaceHolder.Callba
         if (y == 0 && hatY != 0) y = hatY;
         physicalStick.set(x, y);
         return true;
+    }
+
+    /** A stick or trigger pushed past half: a controller is in use (Auto hides the on-screen controls). */
+    private static boolean pushed(MotionEvent e) {
+        for (int axis : new int[] {MotionEvent.AXIS_X, MotionEvent.AXIS_Y, MotionEvent.AXIS_Z, MotionEvent.AXIS_RZ,
+                MotionEvent.AXIS_HAT_X, MotionEvent.AXIS_HAT_Y, MotionEvent.AXIS_LTRIGGER, MotionEvent.AXIS_RTRIGGER}) {
+            if (Math.abs(e.getAxisValue(axis)) > 0.5f) return true;
+        }
+        return false;
+    }
+
+    /** A game's own key for its layout and settings: 16 hex digits from the package name. */
+    private String titleId() {
+        return String.format(java.util.Locale.ROOT, "%016X", (long) getPackageName().hashCode() & 0xffffffffL);
+    }
+
+    // --- controllers coming and going ---
+
+    @Override
+    public void onInputDeviceAdded(int deviceId) {}
+
+    @Override
+    public void onInputDeviceChanged(int deviceId) {}
+
+    @Override
+    public void onInputDeviceRemoved(int deviceId) {
+        if (!physicalPadConnected()) touchPad.setGamepad(false);  // the last one gone: Auto shows the on-screen controls again
     }
 
     private static int direction(float value) {
@@ -236,29 +278,6 @@ public final class GameActivity extends Activity implements SurfaceHolder.Callba
 
     // --- on-screen controller ---
 
-    private static final int[] PAD_KEYS = {
-        KeyEvent.KEYCODE_BUTTON_A, KeyEvent.KEYCODE_BUTTON_B, KeyEvent.KEYCODE_BUTTON_X, KeyEvent.KEYCODE_BUTTON_Y,
-        KeyEvent.KEYCODE_BUTTON_L1, KeyEvent.KEYCODE_BUTTON_R1, KeyEvent.KEYCODE_BUTTON_L2, KeyEvent.KEYCODE_BUTTON_R2,
-        KeyEvent.KEYCODE_BUTTON_SELECT, KeyEvent.KEYCODE_BUTTON_START,
-    };
-
-    /** For a port that takes no gamepads: the buttons its .gptk gives a key, plus the d-pad (arrow keys). */
-    private Set<Integer> usefulButtons() {
-        Set<Integer> useful = new HashSet<>();
-        for (int code : PAD_KEYS) {
-            if (controls.mapped(code) != KeyEvent.KEYCODE_UNKNOWN) useful.add(code);
-        }
-        if (useful.isEmpty()) {
-            // No .gptk: every button goes to the game as it is, so show them all.
-            for (int code : PAD_KEYS) useful.add(code);
-        }
-        useful.add(KeyEvent.KEYCODE_DPAD_UP);
-        useful.add(KeyEvent.KEYCODE_DPAD_DOWN);
-        useful.add(KeyEvent.KEYCODE_DPAD_LEFT);
-        useful.add(KeyEvent.KEYCODE_DPAD_RIGHT);
-        return useful;
-    }
-
     private static boolean physicalPadConnected() {
         for (int id : InputDevice.getDeviceIds()) {
             if (Gamepads.isGamepad(InputDevice.getDevice(id))) return true;
@@ -284,9 +303,10 @@ public final class GameActivity extends Activity implements SurfaceHolder.Callba
     }
 
     @Override
-    public void onPadStick(float x, float y) {
-        if (gamepads != null) gamepads.virtualStick(x, y);
-        if (gamepads == null || controls.hasAnalogKeys()) touchStick.set(direction(x), direction(y));
+    public void onPadStick(int stick, float x, float y) {
+        if (gamepads != null) gamepads.virtualStick(stick, x, y);
+        // The left stick also drives the .gptk's left_analog_* keys (or the d-pad keys), as a physical stick does.
+        if (stick == 0 && (gamepads == null || controls.hasAnalogKeys())) touchStick.set(direction(x), direction(y));
     }
 
     @Override
@@ -301,19 +321,17 @@ public final class GameActivity extends Activity implements SurfaceHolder.Callba
 
     @Override
     public void onPadMenu() {
-        if (touchPad.isEditing()) {
-            touchPad.setEditing(false);
-            return;
-        }
-        if (menuOpen) return;
+        if (touchPad.editing() || menuOpen) return;
         menuOpen = true;
-        touchPad.releaseAll();
+        touchInput.releaseAll();
         renderThread.setPaused(true);
-        PadMenu.show(this, touchPad, this);
+        menu = PadMenu.show(this, touchPad, this);
     }
 
     @Override
     public void onMenuClosed() {
+        menu = null;
+        if (touchPad.editing()) return;  // the layout editor took over from the menu: the game stays paused
         menuOpen = false;
         renderThread.setPaused(false);
         hideSystemBars();
