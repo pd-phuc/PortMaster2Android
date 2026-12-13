@@ -91,8 +91,8 @@ tasks.register("robolectricJars", Copy) {
 }
 
 dependencies {
-    // Android 14 (sdk 34), as Robolectric 4.14.1 names it (DefaultSdkProvider).
-    robolectricSdk "org.robolectric:android-all-instrumented:14-robolectric-10818077-i7"
+    // Android 15 (sdk 35, the targetSdk), as Robolectric 4.14.1 names it (DefaultSdkProvider).
+    robolectricSdk "org.robolectric:android-all-instrumented:15-robolectric-12650502-i7"
     testImplementation "junit:junit:4.13.2"
     testImplementation "org.robolectric:robolectric:4.14.1"
 }

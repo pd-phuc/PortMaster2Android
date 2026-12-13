@@ -40,7 +40,7 @@ import java.util.Set;
  */
 @RunWith(RobolectricTestRunner.class)
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
-@Config(sdk = 34, qualifiers = "w800dp-h360dp-land-xxhdpi")
+@Config(sdk = 35, qualifiers = "w800dp-h360dp-land-xxhdpi")
 public class TouchControlsScreens {
     private static final int W = 2400;  // a phone in landscape
     private static final int H = 1080;
