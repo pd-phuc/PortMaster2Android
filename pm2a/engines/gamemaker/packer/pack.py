@@ -28,6 +28,7 @@ from pathlib import Path
 
 from pm2a.common import gptk
 from pm2a.common.portinfo import read_port
+from pm2a.engines.gamemaker.packer import prepare as prep
 
 SHELL_DIR = Path(__file__).resolve().parent.parent / "android"
 ABI = "arm64-v8a"
@@ -110,12 +111,13 @@ class Plan:
         self.notes = []
 
 
-def plan_port(port, game_dir):
+def plan_port(port, game_dir, config_path=None):
     plan = Plan()
-    config = json.loads((game_dir / "gmloader.json").read_text(encoding="utf-8"))
+    config_path = Path(config_path) if config_path else game_dir / "gmloader.json"
+    config = json.loads(config_path.read_text(encoding="utf-8"))
     archive = game_dir / config.get("apk_path", "")
     if not config.get("apk_path") or not archive.is_file():
-        raise PackError(f"{game_dir}/gmloader.json: apk_path {config.get('apk_path')!r} is not a file here")
+        raise PackError(f"{config_path}: apk_path {config.get('apk_path')!r} is not a file here")
 
     for key, value in sorted(config.items()):
         if key in GMLOADER_NOT_YET and value not in (True, 0, 0.0):
@@ -236,13 +238,28 @@ def main(argv=None):
     ap.add_argument("out", help="a new, empty folder outside the repository for the Android project")
     ap.add_argument("--build", action="store_true", help="also build a debug APK with Gradle")
     ap.add_argument("--gradle", default="gradle", help="the Gradle command (default: gradle)")
+    ap.add_argument("--prepare", action="store_true",
+                    help="first run the port's launch script in a stand-in PortMaster (its patch step), see prepare.py")
+    ap.add_argument("--gmtoolkit", help="PortMaster's gmtoolkit.aarch64.squashfs (or it unpacked), for --prepare")
+    ap.add_argument("--display", default="1920x1080", help="the screen size the patch step is told (default 1920x1080)")
     args = ap.parse_args(argv)
     try:
         port = read_port(args.port)
-        game_dir = find_game_dir(port)
-        plan = plan_port(port, game_dir)
+        config_path = None
+        if args.prepare:
+            width, height = (int(v) for v in args.display.lower().split("x"))
+            out = Path(args.out)
+            if out.exists() and any(out.iterdir()):
+                raise PackError(f"{out} is not empty; give a new folder (or delete it first)")
+            done = prep.prepare(port, out.parent / (out.name + ".prepare"), args.gmtoolkit, (width, height))
+            print(f"patch step done (log: {done.log})")
+            game_dir, config_path = done.game_dir, done.gmloader_json
+        else:
+            game_dir = find_game_dir(port)
+        plan = plan_port(port, game_dir, config_path)
         props = write_project(port, plan, args.out)
-    except (PackError, OSError, ValueError, zipfile.BadZipFile) as e:
+    except (PackError, prep.PrepareError, OSError, ValueError, zipfile.BadZipFile,
+            subprocess.CalledProcessError) as e:
         print(f"pack: {e}", file=sys.stderr)
         return 1
     print(f"{port.title}: {props['applicationId']}, {len(plan.libs)} libraries ({', '.join(sorted(plan.libs))}), "

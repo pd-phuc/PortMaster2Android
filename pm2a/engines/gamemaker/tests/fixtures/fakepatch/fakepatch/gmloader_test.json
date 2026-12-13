@@ -1,0 +1,5 @@
+{
+    "save_dir" : "saves",
+    "apk_path" : "fakepatch.port",
+    "force_platform" : "os_android"
+}

@@ -1,0 +1,9 @@
+#!/bin/bash
+# Rename data.win, note the screen size the stand-in PortMaster gave, zip assets/ into the runner archive.
+cd "$PWD"
+> patchlog.txt
+[ -f "$controlfolder/libs/gmtoolkit.squashfs" ] || { echo "no toolkit"; mv patchlog.txt patcherr.txt; exit 1; }
+if [ "$FAIL_PATCH" = 1 ]; then mv patchlog.txt patcherr.txt; exit 1; fi
+mv assets/data.win assets/game.droid
+echo "$DISPLAY_WIDTH x $DISPLAY_HEIGHT" > assets/screen.txt
+zip -q -r -0 fakepatch.port ./assets/ && rm -rf assets/*

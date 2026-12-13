@@ -109,6 +109,41 @@ class PackTest(unittest.TestCase):
         self.assertEqual(pack.application_id("8bitbuccaneer"), "dev.pm2a.gm.p8bitbuccaneer")
 
 
+@unittest.skipUnless(shutil.which("zip") and shutil.which("bash"), "needs bash and zip")
+class PrepareTest(unittest.TestCase):
+    """The patch step run by the port's own launch script, in the stand-in PortMaster (prepare.py)."""
+
+    def setUp(self):
+        self.tmp = Path(tempfile.mkdtemp())
+        self.port = self.tmp / "fakepatch"
+        shutil.copytree(Path(__file__).parent / "fixtures" / "fakepatch", self.port)
+        game = self.port / "fakepatch"
+        with zipfile.ZipFile(game / "fakepatch.port", "w") as z:
+            z.writestr("lib/arm64-v8a/libyoyo.so", fake_elf(["liblog.so"]))
+        (game / "assets").mkdir()
+        (game / "assets/data.win").write_bytes(b"data")
+
+    def tearDown(self):
+        shutil.rmtree(self.tmp)
+
+    def test_patch_step_runs(self):
+        out = self.tmp / "out"
+        self.assertEqual(pack.main([str(self.port), str(out), "--prepare", "--display", "1280x720"]), 0)
+        assets = out / "app/src/main/assets"
+        self.assertEqual((assets / "game.droid").read_bytes(), b"data")
+        self.assertEqual((assets / "screen.txt").read_text().strip(), "1280 x 720")
+        # The port folder given is never written to.
+        self.assertTrue((self.port / "fakepatch/assets/data.win").is_file())
+        # gmloader_test.json, the one the script started gmloader with, is the one packed.
+        info = json.loads((assets / "pm2a/port.json").read_text())
+        self.assertEqual(info["gmloader"]["apk_path"], "fakepatch.port")
+
+    def test_patch_step_fails(self):
+        script = self.port / "fakepatch/tools/patchscript"
+        script.write_text(script.read_text().replace('"$FAIL_PATCH" = 1', "1 = 1"))
+        self.assertEqual(pack.main([str(self.port), str(self.tmp / "out"), "--prepare"]), 1)
+
+
 class GptkTest(unittest.TestCase):
     def test_parse(self):
         m = gptk.parse((FIXTURE / "fakegm/fakegm.gptk").read_text())
