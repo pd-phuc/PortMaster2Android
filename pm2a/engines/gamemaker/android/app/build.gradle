@@ -60,4 +60,20 @@ android {
         sourceCompatibility JavaVersion.VERSION_17
         targetCompatibility JavaVersion.VERSION_17
     }
+
+    // src/test draws the touch controls on the JVM (Robolectric's native graphics) and saves PNGs of them to
+    // build/touch-controls, so their look can be checked without a device. Not copied into packed ports.
+    testOptions {
+        unitTests {
+            includeAndroidResources = true
+            all {
+                systemProperty "pm2a.screens", "${buildDir}/touch-controls"
+            }
+        }
+    }
+}
+
+dependencies {
+    testImplementation "junit:junit:4.13.2"
+    testImplementation "org.robolectric:robolectric:4.14.1"
 }
