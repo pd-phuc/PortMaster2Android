@@ -107,7 +107,7 @@ public class TouchControlsScreens {
         c.drawCircle(w * 0.5f, h * 0.7f, h * 0.05f, p);
         p.setColor(Color.WHITE);
         p.setTextSize(h * 0.05f);
-        c.drawText("SCORE 004200", w * 0.04f, h * 0.08f, p);
+        c.drawText("SCORE 004200", w * 0.3f, h * 0.08f, p);
     }
 
     private static File save(Bitmap b, String name) throws IOException {
@@ -242,7 +242,7 @@ public class TouchControlsScreens {
         ShadowLooper.idleMainLooper();
         Dialog dialog = ShadowDialog.getLatestDialog();
         View decor = dialog.getWindow().getDecorView();
-        int dw = Math.round(W * 0.42f);
+        int dw = Math.round(W * 0.62f);
         decor.measure(View.MeasureSpec.makeMeasureSpec(dw, View.MeasureSpec.EXACTLY),
                 View.MeasureSpec.makeMeasureSpec(H, View.MeasureSpec.AT_MOST));
         decor.layout(0, 0, decor.getMeasuredWidth(), decor.getMeasuredHeight());
