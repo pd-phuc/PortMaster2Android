@@ -1,0 +1,13 @@
+; A stand-in game for the Godot packer's end-to-end check (CI exports it to a .pck with Godot's own headless editor).
+config_version=5
+
+[application]
+
+config/name="PM2A Godot 4 stand-in"
+run/main_scene="res://main.tscn"
+config/features=PackedStringArray("4.3", "GL Compatibility")
+
+[rendering]
+
+renderer/rendering_method="gl_compatibility"
+renderer/rendering_method.mobile="gl_compatibility"

@@ -1,0 +1,86 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+//
+// The Godot app shell. The packer (pm2a/engines/godot/packer) copies this project into a work folder, puts the official
+// Godot Android library for the port's Godot version in libs/godot-lib.aar and the game's files (its pack, unpacked) in
+// src/main/assets, and writes pm2a.properties beside this file (godotFamily picks the source set that fits that
+// library: src/g32, src/g33 or src/g42, see pm2a/engines/godot/packer/versions.py).
+//
+// Built in the repository, it needs a library given with -Ppm2a.godotAar=<path to godot-lib .aar> and
+// -Ppm2a.godotFamily=<g32|g33|g42>: it gives the shell alone, an APK that starts Godot with no game.
+plugins {
+    id "com.android.application"
+}
+
+def port = new Properties()
+def portFile = file("pm2a.properties")
+if (portFile.exists()) portFile.withInputStream { port.load(it) }
+def family = port.getProperty("godotFamily", (findProperty("pm2a.godotFamily") ?: "g42").toString())
+def godotAar = file((findProperty("pm2a.godotAar") ?: "libs/godot-lib.aar").toString())
+if (!(family in ["g32", "g33", "g42"])) throw new GradleException("godotFamily must be g32, g33 or g42, not " + family)
+
+android {
+    namespace "dev.pm2a.godot"
+    compileSdk 35
+
+    defaultConfig {
+        applicationId port.getProperty("applicationId", "dev.pm2a.godot.shell")
+        minSdk 24
+        targetSdk 35
+        versionCode Integer.parseInt(port.getProperty("versionCode", "1"))
+        versionName port.getProperty("versionName", "0.1")
+        manifestPlaceholders = [appLabel: port.getProperty("appLabel", "PM2A Godot")]
+        ndk {
+            // Godot's library also carries armeabi-v7a, x86 and x86_64; PortMaster's devices and today's phones are
+            // arm64.
+            abiFilters "arm64-v8a"
+        }
+    }
+
+    sourceSets {
+        main {
+            java.srcDirs += "src/${family}/java"
+        }
+    }
+
+    androidResources {
+        // As Godot's own export: keep dot files and folders (.godot/, .import), which aapt leaves out by default.
+        ignoreAssetsPattern "!.svn:!.git:!.ds_store:!*.scc:!CVS:!thumbs.db:!picasa.ini:!*~"
+        // Godot seeks inside its files (scenes, textures, audio); keep every asset stored, not deflated.
+        noCompress += [""]
+    }
+
+    packaging {
+        jniLibs {
+            // The engine library is Godot's official build; keep it as it came.
+            keepDebugSymbols += ["**/libgodot_android.so", "**/libc++_shared.so"]
+        }
+    }
+
+    buildTypes {
+        release {
+            minifyEnabled false
+            // Signed with the debug key until the project has its own signing (open in PM2A.md).
+            signingConfig signingConfigs.debug
+        }
+    }
+
+    compileOptions {
+        sourceCompatibility JavaVersion.VERSION_17
+        targetCompatibility JavaVersion.VERSION_17
+    }
+}
+
+dependencies {
+    // The engine: Godot's official Android library for the port's version.
+    implementation files(godotAar)
+    // What that library needs at run time (its own build.gradle, 3.2 to 4.7): androidx fragment, Kotlin's standard
+    // library, documentfile (4.5+); 3.2 also the legacy support libraries.
+    implementation "androidx.fragment:fragment:1.8.6"
+    implementation "androidx.documentfile:documentfile:1.1.0"
+    implementation "org.jetbrains.kotlin:kotlin-stdlib:2.1.21"
+    if (family == "g32") {
+        implementation "androidx.legacy:legacy-support-v4:1.0.0"
+    }
+    // The on-screen controller and the .gptk map, shared by every engine (pm2a/common/android/input).
+    implementation project(":pm2a-input")
+}

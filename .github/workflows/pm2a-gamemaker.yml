@@ -60,11 +60,11 @@ jobs:
         run: gradle -p pm2a/engines/gamemaker/android assembleDebug --stacktrace --no-daemon
       - name: Touch-control screenshots
         run: |
-          gradle -p pm2a/engines/gamemaker/android testDebugUnitTest --stacktrace --no-daemon || {
-            ls -l pm2a/engines/gamemaker/android/app/build/robolectric-jars; exit 1; }
-          ls -l pm2a/engines/gamemaker/android/app/build/touch-controls
+          gradle -p pm2a/engines/gamemaker/android :pm2a-input:testDebugUnitTest --stacktrace --no-daemon || {
+            ls -l pm2a/common/android/input/build/robolectric-jars; exit 1; }
+          ls -l pm2a/common/android/input/build/touch-controls
           # Also in the log, base64, for readers that cannot fetch artifacts.
-          for f in pm2a/engines/gamemaker/android/app/build/touch-controls/*.png; do
+          for f in pm2a/common/android/input/build/touch-controls/*.png; do
             echo "PM2A-PNG-BEGIN $(basename "$f")"; base64 -w 0 "$f"; echo; echo "PM2A-PNG-END"
           done
       - name: What the APK holds
@@ -82,7 +82,7 @@ jobs:
           gradle -p build/standin-app assembleDebug --stacktrace --no-daemon
           apk=build/standin-app/app/build/outputs/apk/debug/app-debug.apk
           unzip -lv "$apk"
-          for f in lib/arm64-v8a/libyoyo.so lib/arm64-v8a/libpm2a_gm.so assets/game.droid assets/pm2a/controls.json assets/pm2a/port.json classes.dex; do
+          for f in lib/arm64-v8a/libyoyo.so lib/arm64-v8a/libpm2a_gm.so assets/game.droid assets/pm2a/controls.json assets/pm2a/port.json assets/THIRD_PARTY_LICENSES.txt classes.dex; do
             unzip -l "$apk" "$f" > /dev/null || { echo "missing in the APK: $f"; exit 1; }
           done
           unzip -lv "$apk" assets/game.droid | grep -q ' Stored ' || { echo "assets/game.droid is compressed"; exit 1; }
@@ -90,7 +90,7 @@ jobs:
         if: always()
         with:
           name: pm2a-gamemaker-touch-controls
-          path: pm2a/engines/gamemaker/android/app/build/touch-controls
+          path: pm2a/common/android/input/build/touch-controls
           retention-days: 14
       - uses: actions/upload-artifact@v4
         with:
